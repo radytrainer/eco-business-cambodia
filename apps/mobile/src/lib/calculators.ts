@@ -9,6 +9,8 @@ const ICONS: Record<string, IconName> = {
   'plastic-bags': 'shopping-outline',
   'waste-reduction': 'recycle',
   'reusable-packaging': 'package-variant-closed',
+  'hotel-bottles': 'bed-outline',
+  'coffee-shop-cups': 'cup-outline',
 };
 export const calculatorIcon = (slug: string): IconName => ICONS[slug] ?? 'calculator-variant-outline';
 
@@ -22,5 +24,7 @@ const THEMES: Record<string, { bg: string; fg: string }> = {
   'plastic-bags': { bg: '#ffe0e6', fg: '#be123c' },
   'waste-reduction': { bg: '#dcefe2', fg: '#1f5a37' },
   'reusable-packaging': { bg: '#ede4fe', fg: '#6d28d9' },
+  'hotel-bottles': { bg: '#cffafe', fg: '#0f766e' },
+  'coffee-shop-cups': { bg: '#ffedd5', fg: '#9a3412' },
 };
 export const calculatorTheme = (slug: string) => THEMES[slug] ?? { bg: '#dcefe2', fg: '#1f5a37' };

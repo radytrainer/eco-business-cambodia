@@ -18,6 +18,33 @@ export interface InputSpec {
   min: number;
   max: number;
   step: number;
+  /** Section the input belongs to (calculators with `sections` only). */
+  section?: string;
+}
+
+/** A titled block of inputs and results, e.g. "About your hotel", "About reusables". */
+export interface SectionSpec {
+  key: string;
+  titleEn: string;
+  titleKm: string;
+}
+
+/** One labelled result line, shown in its section (calculators with `sections` only). */
+export interface ReportLine {
+  section: string;
+  key: string;
+  labelEn: string;
+  labelKm: string;
+  value: number;
+  format: 'count' | 'usd';
+  perYear?: boolean;
+  /** One-off cost (shown as such). */
+  oneOff?: boolean;
+  /** The headline figure of its section. */
+  emphasis?: boolean;
+  /** How the figure is worked out, in plain words. */
+  noteEn?: string;
+  noteKm?: string;
 }
 
 export interface CoefficientSpec {
@@ -38,11 +65,20 @@ export interface CalculationResult {
   co2eKgPerYear: number;
   /** cumulative projection for charts, years 1..5 */
   projection: { year: number; wasteKg: number; moneyUsd: number | null; co2eKg: number }[];
+  /** Section-by-section figures (calculators with `sections`): the business calculators' own layout. */
+  report?: ReportLine[];
 }
 
 export interface CalculatorDefinition {
   slug: string;
   audience: Audience;
+  /** Default name and description; administrators can change them (stored in the database). */
+  nameEn: string;
+  nameKm: string;
+  descriptionEn: string;
+  descriptionKm: string;
+  /** When set, inputs and results are shown in these sections, in this order. */
+  sections?: SectionSpec[];
   inputs: InputSpec[];
   coefficients: CoefficientSpec[];
   compute: (inputs: Record<string, number>, coefficients: Record<string, number>) => CalculationResult;
@@ -94,6 +130,10 @@ const c = (coeffs: Record<string, number>, key: string) => {
 
 export const plasticBottles: CalculatorDefinition = {
   slug: 'plastic-bottles',
+  nameEn: 'Plastic Bottle Calculator',
+  nameKm: 'ម៉ាស៊ីនគណនាដបប្លាស្ទិក',
+  descriptionEn: 'See how much plastic and money you save by refilling your own bottle.',
+  descriptionKm: 'មើលថាតើអ្នកសន្សំប្លាស្ទិក និងប្រាក់បានប៉ុន្មាន ដោយចាក់ទឹកបំពេញដបផ្ទាល់ខ្លួន។',
   audience: 'INDIVIDUAL',
   inputs: [
     { key: 'bottlesPerDay', labelEn: 'Plastic water bottles you buy per day', labelKm: 'ចំនួនដបទឹកប្លាស្ទិកដែលអ្នកទិញក្នុងមួយថ្ងៃ', unitEn: 'bottles', unitKm: 'ដប', default: 2, min: 0, max: 50, step: 1 },
@@ -118,6 +158,10 @@ export const plasticBottles: CalculatorDefinition = {
 
 export const coffeeCups: CalculatorDefinition = {
   slug: 'coffee-cups',
+  nameEn: 'Coffee Cup Calculator',
+  nameKm: 'ម៉ាស៊ីនគណនាកែវកាហ្វេ',
+  descriptionEn: 'Estimate the waste avoided by bringing a reusable cup.',
+  descriptionKm: 'ប៉ាន់ស្មានសំណល់ដែលជៀសវាងបាន ដោយយកកែវប្រើឡើងវិញមក។',
   audience: 'INDIVIDUAL',
   inputs: [
     { key: 'cupsPerDay', labelEn: 'Take-away drinks per day', labelKm: 'ភេសជ្ជៈខ្ចប់យកទៅក្នុងមួយថ្ងៃ', unitEn: 'cups', unitKm: 'កែវ', default: 1, min: 0, max: 20, step: 1 },
@@ -142,6 +186,10 @@ export const coffeeCups: CalculatorDefinition = {
 
 export const plasticBags: CalculatorDefinition = {
   slug: 'plastic-bags',
+  nameEn: 'Plastic Bag Calculator',
+  nameKm: 'ម៉ាស៊ីនគណនាថង់ប្លាស្ទិក',
+  descriptionEn: 'How many plastic bags could you refuse in a year?',
+  descriptionKm: 'តើអ្នកអាចបដិសេធថង់ប្លាស្ទិកបានប៉ុន្មានក្នុងមួយឆ្នាំ?',
   audience: 'INDIVIDUAL',
   inputs: [
     { key: 'bagsPerWeek', labelEn: 'Plastic bags you receive per week', labelKm: 'ថង់ប្លាស្ទិកដែលអ្នកទទួលបានក្នុងមួយសប្តាហ៍', unitEn: 'bags', unitKm: 'ថង់', default: 20, min: 0, max: 500, step: 1 },
@@ -160,6 +208,10 @@ export const plasticBags: CalculatorDefinition = {
 
 export const wasteReduction: CalculatorDefinition = {
   slug: 'waste-reduction',
+  nameEn: 'Household Waste Reduction Calculator',
+  nameKm: 'ម៉ាស៊ីនគណនាការកាត់បន្ថយសំណល់គ្រួសារ',
+  descriptionEn: 'Estimate how much waste your household keeps out of landfill by composting and recycling.',
+  descriptionKm: 'ប៉ាន់ស្មានបរិមាណសំណល់ដែលគ្រួសាររបស់អ្នកមិនបញ្ជូនទៅកន្លែងចាក់សំរាម។',
   audience: 'INDIVIDUAL',
   inputs: [
     { key: 'householdSize', labelEn: 'People in your household', labelKm: 'ចំនួនមនុស្សក្នុងគ្រួសារ', unitEn: 'people', unitKm: 'នាក់', default: 4, min: 1, max: 30, step: 1 },
@@ -183,6 +235,10 @@ export const wasteReduction: CalculatorDefinition = {
 
 export const reusablePackaging: CalculatorDefinition = {
   slug: 'reusable-packaging',
+  nameEn: 'Reusable Packaging Savings Calculator',
+  nameKm: 'ម៉ាស៊ីនគណនាការសន្សំពីការវេចខ្ចប់ប្រើឡើងវិញ',
+  descriptionEn: 'For restaurants and shops: compare single-use and reusable take-away packaging.',
+  descriptionKm: 'សម្រាប់ភោជនីយដ្ឋាន និងហាង៖ ប្រៀបធៀបការវេចខ្ចប់ប្រើតែម្តង និងប្រើឡើងវិញ។',
   audience: 'BUSINESS',
   inputs: [
     { key: 'ordersPerDay', labelEn: 'Take-away / delivery orders per day', labelKm: 'ការបញ្ជាទិញខ្ចប់យកទៅ/ដឹកជញ្ជូនក្នុងមួយថ្ងៃ', unitEn: 'orders', unitKm: 'ការបញ្ជាទិញ', default: 100, min: 0, max: 10000, step: 10 },
@@ -210,13 +266,163 @@ export const reusablePackaging: CalculatorDefinition = {
   },
 };
 
+// ---------------------------------------------------------------------------
+// Business calculators carried over from the original website (same formulas and default prices),
+// with two deliberate changes agreed with the owner: reusables are bought in whole units, and the
+// savings are split into the first year (includes buying the reusables) and every year after.
+
+/** Round a purchase up to whole units (tolerates floating-point noise such as 60.000000001). */
+const wholeUnits = (n: number) => Math.max(0, Math.ceil(n - 1e-9));
+
+/** Totals over years 1..5 when year 1 carries a one-off purchase. */
+function projectWithPurchase(firstYearUsd: number, laterYearUsd: number, wasteKg: number, co2: number): CalculationResult['projection'] {
+  return [1, 2, 3, 4, 5].map((year) => ({
+    year,
+    wasteKg: round(wasteKg * year),
+    moneyUsd: round(firstYearUsd + laterYearUsd * (year - 1)),
+    co2eKg: round(co2 * year),
+  }));
+}
+
+const BUSINESS_SECTIONS: SectionSpec[] = [
+  { key: 'reusables', titleEn: 'About reusables', titleKm: 'អំពីរបស់ប្រើឡើងវិញ' },
+  { key: 'savings', titleEn: 'Your savings', titleKm: 'ប្រាក់ដែលអ្នកសន្សំបាន' },
+];
+
+const savingsLines = (firstYear: number, laterYear: number): ReportLine[] => [
+  {
+    section: 'savings', key: 'firstYearSavings', format: 'usd', emphasis: true,
+    labelEn: 'Saved in the first year', labelKm: 'សន្សំបានក្នុងឆ្នាំដំបូង',
+    noteEn: 'After paying for the reusables', noteKm: 'បន្ទាប់ពីចំណាយទិញរបស់ប្រើឡើងវិញ',
+    value: round(firstYear),
+  },
+  {
+    section: 'savings', key: 'laterYearSavings', format: 'usd', perYear: true,
+    labelEn: 'Saved every year after', labelKm: 'សន្សំបានរៀងរាល់ឆ្នាំបន្ទាប់',
+    value: round(laterYear),
+  },
+];
+
+export const hotelBottles: CalculatorDefinition = {
+  slug: 'hotel-bottles',
+  nameEn: 'Hotel Water Bottle Calculator',
+  nameKm: 'ម៉ាស៊ីនគណនាដបទឹកក្នុងសណ្ឋាគារ',
+  descriptionEn: 'Environmental and financial impact of single-use water bottles in hotel rooms, and what reusable bottles refilled from 20 L water save.',
+  descriptionKm: 'ផលប៉ះពាល់បរិស្ថាន និងហិរញ្ញវត្ថុនៃដបទឹកប្រើតែម្តងក្នុងបន្ទប់សណ្ឋាគារ និងប្រាក់ដែលសន្សំបានដោយប្រើដបប្រើឡើងវិញ ចាក់ពីទឹកធុង ២០ លីត្រ។',
+  audience: 'BUSINESS',
+  sections: [{ key: 'situation', titleEn: 'About your hotel', titleKm: 'អំពីសណ្ឋាគាររបស់អ្នក' }, ...BUSINESS_SECTIONS],
+  inputs: [
+    { section: 'situation', key: 'rooms', labelEn: 'Number of rooms', labelKm: 'ចំនួនបន្ទប់', unitEn: 'rooms', unitKm: 'បន្ទប់', default: 25, min: 1, max: 2000, step: 1 },
+    { section: 'situation', key: 'occupancyPercent', labelEn: 'Average occupancy rate', labelKm: 'អត្រាស្នាក់នៅជាមធ្យម', unitEn: '%', unitKm: '%', default: 60, min: 0, max: 100, step: 1 },
+    { section: 'situation', key: 'bottlesPerRoom', labelEn: 'Bottles per occupied room per day', labelKm: 'ចំនួនដបក្នុងមួយបន្ទប់ក្នុងមួយថ្ងៃ', unitEn: 'bottles', unitKm: 'ដប', default: 2, min: 0, max: 20, step: 1 },
+    { section: 'situation', key: 'bottlePriceUsd', labelEn: 'Your cost per bottle (500 ml)', labelKm: 'តម្លៃដបទឹកមួយ (៥០០ មីលីលីត្រ)', unitEn: 'USD', unitKm: 'ដុល្លារ', default: 0.2, min: 0, max: 5, step: 0.01 },
+    { section: 'reusables', key: 'reusableBottlePriceUsd', labelEn: 'Cost of one reusable bottle', labelKm: 'តម្លៃដបប្រើឡើងវិញមួយ', unitEn: 'USD', unitKm: 'ដុល្លារ', default: 1.8, min: 0, max: 50, step: 0.05 },
+    { section: 'reusables', key: 'jugPriceUsd', labelEn: 'Cost of 20 L bottled water', labelKm: 'តម្លៃទឹកធុង ២០ លីត្រ', unitEn: 'USD', unitKm: 'ដុល្លារ', default: 1, min: 0, max: 20, step: 0.05 },
+  ],
+  coefficients: [
+    { key: 'bottleLitres', labelEn: 'Water in one single-use bottle', unit: 'L', default: 0.5 },
+    { key: 'jugLitres', labelEn: 'Water in one large refill jug', unit: 'L', default: 20 },
+    { key: 'spareFactor', labelEn: 'Reusable bottles bought per bottle in use (1.2 = 20% spare)', unit: '×', default: 1.2 },
+    { key: 'bottleWeightKg', labelEn: 'Weight of one 500 ml PET bottle incl. cap', unit: 'kg', default: 0.015 },
+    { key: 'co2ePerBottleKg', labelEn: 'Life-cycle emissions per bottle', unit: 'kg CO2e', default: 0.08 },
+  ],
+  compute(inputs, k) {
+    const bottlesPerYear = Math.round(inputs.rooms! * (inputs.occupancyPercent! / 100) * inputs.bottlesPerRoom! * 365);
+    const bottledWaterCost = bottlesPerYear * inputs.bottlePriceUsd!;
+    const toBuy = wholeUnits(inputs.rooms! * inputs.bottlesPerRoom! * c(k, 'spareFactor'));
+    const reusablesCost = toBuy * inputs.reusableBottlePriceUsd!;
+    const refillCost = ((bottlesPerYear * c(k, 'bottleLitres')) / c(k, 'jugLitres')) * inputs.jugPriceUsd!;
+    const laterYear = bottledWaterCost - refillCost;
+    const firstYear = laterYear - reusablesCost;
+    const wasteKg = bottlesPerYear * c(k, 'bottleWeightKg');
+    const co2 = bottlesPerYear * c(k, 'co2ePerBottleKg');
+    const base = finalize(bottlesPerYear, wasteKg, laterYear, co2);
+    return {
+      ...base,
+      projection: projectWithPurchase(firstYear, laterYear, base.wasteKgPerYear, base.co2eKgPerYear),
+      report: [
+        { section: 'situation', key: 'bottlesPerYear', format: 'count', perYear: true, labelEn: 'Bottles you discard each year', labelKm: 'ដបដែលអ្នកបោះចោលក្នុងមួយឆ្នាំ', value: bottlesPerYear },
+        { section: 'situation', key: 'bottledWaterCost', format: 'usd', perYear: true, emphasis: true, labelEn: 'Your cost of bottled water', labelKm: 'ចំណាយលើទឹកដបរបស់អ្នក', value: round(bottledWaterCost) },
+        {
+          section: 'reusables', key: 'bottlesToBuy', format: 'count', labelEn: 'Reusable bottles to purchase', labelKm: 'ដបប្រើឡើងវិញដែលត្រូវទិញ',
+          noteEn: 'Rooms × bottles per room, plus 20% spare', noteKm: 'បន្ទប់ × ដបក្នុងមួយបន្ទប់ បូកបន្ថែម ២០% សម្រាប់បម្រុង', value: toBuy,
+        },
+        { section: 'reusables', key: 'reusablesCost', format: 'usd', oneOff: true, labelEn: 'Cost of the reusable bottles', labelKm: 'តម្លៃដបប្រើឡើងវិញ', value: round(reusablesCost) },
+        { section: 'reusables', key: 'refillCost', format: 'usd', perYear: true, labelEn: 'Cost of water from 20 L jugs', labelKm: 'តម្លៃទឹកពីធុង ២០ លីត្រ', value: round(refillCost) },
+        ...savingsLines(firstYear, laterYear),
+      ],
+    };
+  },
+};
+
+export const coffeeShopCups: CalculatorDefinition = {
+  slug: 'coffee-shop-cups',
+  nameEn: 'Coffee Shop Cup Calculator',
+  nameKm: 'ម៉ាស៊ីនគណនាកែវសម្រាប់ហាងកាហ្វេ',
+  descriptionEn: 'Environmental and financial impact of single-use cups in coffee shops, and what reusable cups and glasses for customers drinking inside save.',
+  descriptionKm: 'ផលប៉ះពាល់បរិស្ថាន និងហិរញ្ញវត្ថុនៃកែវប្រើតែម្តងក្នុងហាងកាហ្វេ និងប្រាក់ដែលសន្សំបានដោយប្រើកែវប្រើឡើងវិញសម្រាប់ភ្ញៀវដែលញ៉ាំក្នុងហាង។',
+  audience: 'BUSINESS',
+  sections: [{ key: 'situation', titleEn: 'About your shop', titleKm: 'អំពីហាងរបស់អ្នក' }, ...BUSINESS_SECTIONS],
+  inputs: [
+    { section: 'situation', key: 'cupsPerDay', labelEn: 'Plastic cups you use each day', labelKm: 'កែវប្លាស្ទិកដែលអ្នកប្រើក្នុងមួយថ្ងៃ', unitEn: 'cups', unitKm: 'កែវ', default: 25, min: 0, max: 5000, step: 1 },
+    { section: 'situation', key: 'insidePercent', labelEn: 'Customers who drink inside your shop', labelKm: 'ភ្ញៀវដែលញ៉ាំភេសជ្ជៈក្នុងហាង', unitEn: '%', unitKm: '%', default: 60, min: 0, max: 100, step: 1 },
+    { section: 'situation', key: 'cupPriceUsd', labelEn: 'What you pay for each plastic cup', labelKm: 'តម្លៃកែវប្លាស្ទិកមួយ', unitEn: 'USD', unitKm: 'ដុល្លារ', default: 0.12, min: 0, max: 2, step: 0.01 },
+    { section: 'reusables', key: 'reusableCupPriceUsd', labelEn: 'Cost of a reusable cup or glass', labelKm: 'តម្លៃកែវប្រើឡើងវិញមួយ', unitEn: 'USD', unitKm: 'ដុល្លារ', default: 2, min: 0, max: 50, step: 0.05 },
+  ],
+  coefficients: [
+    { key: 'reusablesPerInsideCup', labelEn: 'Reusable cups bought per cup served inside each day (0.5 = each is washed and reused)', unit: '×', default: 0.5 },
+    { key: 'cupWeightKg', labelEn: 'Weight of cup + lid + straw', unit: 'kg', default: 0.015 },
+    { key: 'co2ePerCupKg', labelEn: 'Life-cycle emissions per single-use cup set', unit: 'kg CO2e', default: 0.03 },
+  ],
+  compute(inputs, k) {
+    const inside = inputs.insidePercent! / 100;
+    const cupsPerYear = Math.round(inputs.cupsPerDay! * 365);
+    const cupsCost = cupsPerYear * inputs.cupPriceUsd!;
+    const toBuy = wholeUnits(inputs.cupsPerDay! * inside * c(k, 'reusablesPerInsideCup'));
+    const reusablesCost = toBuy * inputs.reusableCupPriceUsd!;
+    const cupsSaved = Math.round(cupsPerYear * inside);
+    const laterYear = cupsSaved * inputs.cupPriceUsd!;
+    const firstYear = laterYear - reusablesCost;
+    const wasteKg = cupsSaved * c(k, 'cupWeightKg');
+    const co2 = cupsSaved * c(k, 'co2ePerCupKg');
+    const base = finalize(cupsSaved, wasteKg, laterYear, co2);
+    return {
+      ...base,
+      projection: projectWithPurchase(firstYear, laterYear, base.wasteKgPerYear, base.co2eKgPerYear),
+      report: [
+        { section: 'situation', key: 'cupsPerYear', format: 'count', perYear: true, labelEn: 'Cups you put in landfill each year', labelKm: 'កែវដែលអ្នកបោះចោលក្នុងមួយឆ្នាំ', value: cupsPerYear },
+        { section: 'situation', key: 'cupsCost', format: 'usd', perYear: true, emphasis: true, labelEn: 'Your cost of plastic cups', labelKm: 'ចំណាយលើកែវប្លាស្ទិករបស់អ្នក', value: round(cupsCost) },
+        {
+          section: 'reusables', key: 'cupsToBuy', format: 'count', labelEn: 'Cups or glasses to purchase', labelKm: 'កែវប្រើឡើងវិញដែលត្រូវទិញ',
+          noteEn: 'Half the cups served inside each day: each one is washed and reused', noteKm: 'ពាក់កណ្តាលនៃកែវដែលប្រើក្នុងហាងក្នុងមួយថ្ងៃ៖ កែវនីមួយៗត្រូវលាង ហើយប្រើឡើងវិញ', value: toBuy,
+        },
+        { section: 'reusables', key: 'reusablesCost', format: 'usd', oneOff: true, labelEn: 'Total cost of reusables', labelKm: 'តម្លៃសរុបនៃកែវប្រើឡើងវិញ', value: round(reusablesCost) },
+        { section: 'reusables', key: 'cupsSaved', format: 'count', perYear: true, labelEn: 'Cups saved from landfill', labelKm: 'កែវដែលមិនត្រូវបោះចោល', value: cupsSaved },
+        ...savingsLines(firstYear, laterYear),
+      ],
+    };
+  },
+};
+
+/** Display order (the API applies it to the database at start-up): business calculators, then personal ones. */
 export const CALCULATORS: CalculatorDefinition[] = [
+  coffeeShopCups,
+  hotelBottles,
+  reusablePackaging,
   plasticBottles,
   coffeeCups,
   plasticBags,
   wasteReduction,
-  reusablePackaging,
 ];
+
+/** Default methodology text (English) listing the coefficients; administrators can rewrite it. */
+export function defaultMethodologyEn(def: CalculatorDefinition): string {
+  const lines = def.coefficients.map((x) => `- **${x.labelEn}**: ${x.default} ${x.unit}`).join('\n');
+  const how = def.sections
+    ? 'This calculator uses the figures you enter (your prices and quantities) together with the assumptions below. The first year includes buying the reusables; later years do not.'
+    : 'This calculator multiplies your inputs by the coefficients below to estimate yearly figures, then projects them over five years.';
+  return `${how}\n\n${lines}\n\n**Important:** these are estimates based on average assumptions, not independently verified measurements. Real impact depends on local conditions, product types and disposal routes. Default coefficients are placeholders pending review by the platform team; the version number shows which set of assumptions produced each result.`;
+}
 
 export function getCalculator(slug: string): CalculatorDefinition | undefined {
   return CALCULATORS.find((d) => d.slug === slug);

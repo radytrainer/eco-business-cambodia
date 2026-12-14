@@ -37,4 +37,60 @@ describe('calculators', () => {
       expect(result.wasteKgPerYear).toBeGreaterThanOrEqual(0);
     }
   });
+
+  // Cases checked against the original website's calculators (Calconic), 2026-12-14.
+  const line = (r: ReturnType<typeof runCalculator>['result'], key: string) => r.report!.find((l) => l.key === key)!.value;
+
+  it('hotel bottles: old-site defaults', () => {
+    const { result } = runCalculator('hotel-bottles', {});
+    expect(line(result, 'bottlesPerYear')).toBe(10950);
+    expect(line(result, 'bottledWaterCost')).toBe(2190);
+    expect(line(result, 'bottlesToBuy')).toBe(60);
+    expect(line(result, 'reusablesCost')).toBe(108);
+    expect(line(result, 'refillCost')).toBe(273.75);
+    expect(line(result, 'firstYearSavings')).toBe(1808.25); // old site: $1,808.25
+    expect(line(result, 'laterYearSavings')).toBe(1916.25);
+  });
+
+  it('hotel bottles: owner test (10 rooms, 70%, 4 bottles, $0.20, $1.90, $1.00)', () => {
+    const { result } = runCalculator('hotel-bottles', { rooms: 10, occupancyPercent: 70, bottlesPerRoom: 4, bottlePriceUsd: 0.2, reusableBottlePriceUsd: 1.9, jugPriceUsd: 1 });
+    expect(line(result, 'bottlesPerYear')).toBe(10220);
+    expect(line(result, 'bottledWaterCost')).toBe(2044);
+    expect(line(result, 'bottlesToBuy')).toBe(48);
+    expect(line(result, 'reusablesCost')).toBe(91.2);
+    expect(line(result, 'refillCost')).toBe(255.5);
+    expect(line(result, 'firstYearSavings')).toBe(1697.3); // old site: $1,697.30
+    expect(line(result, 'laterYearSavings')).toBe(1788.5);
+    expect(result.projection[1]!.moneyUsd).toBe(3485.8); // first year + one later year
+  });
+
+  it('coffee shop cups: old-site defaults, cups bought in whole units', () => {
+    const { result } = runCalculator('coffee-shop-cups', {});
+    expect(line(result, 'cupsPerYear')).toBe(9125);
+    expect(line(result, 'cupsCost')).toBe(1095);
+    expect(line(result, 'cupsToBuy')).toBe(8); // old site showed 8 but charged for 7.5
+    expect(line(result, 'reusablesCost')).toBe(16);
+    expect(line(result, 'cupsSaved')).toBe(5475);
+    expect(line(result, 'firstYearSavings')).toBe(641); // old site: $642 (7.5 cups)
+    expect(line(result, 'laterYearSavings')).toBe(657);
+  });
+
+  it('coffee shop cups: owner test (50 cups, 70%, $0.15, $2.50)', () => {
+    const { result } = runCalculator('coffee-shop-cups', { cupsPerDay: 50, insidePercent: 70, cupPriceUsd: 0.15, reusableCupPriceUsd: 2.5 });
+    expect(line(result, 'cupsPerYear')).toBe(18250);
+    expect(line(result, 'cupsCost')).toBe(2737.5);
+    expect(line(result, 'cupsToBuy')).toBe(18);
+    expect(line(result, 'reusablesCost')).toBe(45);
+    expect(line(result, 'cupsSaved')).toBe(12775);
+    expect(line(result, 'firstYearSavings')).toBe(1871.25); // old site: $1,872.50 (17.5 cups)
+    expect(line(result, 'laterYearSavings')).toBe(1916.25);
+  });
+
+  it('business calculators: every input belongs to a declared section', () => {
+    for (const def of CALCULATORS.filter((d) => d.sections)) {
+      const keys = def.sections!.map((x) => x.key);
+      expect(def.inputs.every((i) => i.section && keys.includes(i.section))).toBe(true);
+      expect(runCalculator(def.slug, {}).result.report!.every((l) => keys.includes(l.section))).toBe(true);
+    }
+  });
 });

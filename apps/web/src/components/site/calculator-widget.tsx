@@ -10,12 +10,40 @@ import { api } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { ChartFrame, ColumnChart } from '@/components/charts/charts';
 import { cn, formatNumber } from '@/lib/utils';
+import { BusinessCalculator } from './business-calculator';
 
 /**
  * Runs the shared calculator formulas in the browser for instant feedback, using the
  * coefficient version served by the API (the same numbers the API and mobile app use).
+ * Calculators with sections (business calculators from the original website) use their own layout.
  */
 export function CalculatorWidget({ calc }: { calc: CalculatorDto }) {
+  const def = getCalculator(calc.slug)!;
+  return def.sections ? <BusinessCalculator calc={calc} def={def} /> : <StandardCalculator calc={calc} />;
+}
+
+/** Shares the calculator's own page with the current inputs, and records an anonymous versioned result. */
+export function useShareResult(calc: CalculatorDto, inputs: Record<string, number>, message: string) {
+  const t = useTranslations('calc');
+  const locale = useLocale();
+  const [sharing, setSharing] = React.useState(false);
+  const share = async () => {
+    setSharing(true);
+    // Always share the calculator's own page, also when the widget is embedded on the calculators hub.
+    const url = new URL(`/${locale}/calculators/${calc.slug}`, window.location.origin);
+    Object.entries(inputs).forEach(([k, v]) => url.searchParams.set(k, String(v)));
+    try {
+      await api.calculators.compute(calc.slug, inputs, true);
+    } catch { /* sharing still works without saving */ }
+    const text = `${message} ${url.toString()}`;
+    if (navigator.share) await navigator.share({ title: calc.name, text, url: url.toString() }).catch(() => undefined);
+    else { await navigator.clipboard.writeText(text); toast.success(t('copied')); }
+    setSharing(false);
+  };
+  return { share, sharing };
+}
+
+function StandardCalculator({ calc }: { calc: CalculatorDto }) {
   const t = useTranslations('calc');
   const locale = useLocale();
   const sp = useSearchParams();
@@ -24,7 +52,6 @@ export function CalculatorWidget({ calc }: { calc: CalculatorDto }) {
   const [inputs, setInputs] = React.useState<Record<string, number>>(() =>
     normalizeInputs(def, Object.fromEntries(def.inputs.map((i) => [i.key, sp.has(i.key) ? Number(sp.get(i.key)) : i.default]))),
   );
-  const [sharing, setSharing] = React.useState(false);
   const clean = React.useMemo(() => normalizeInputs(def, inputs), [def, inputs]);
   const result = React.useMemo(
     () => def.compute(clean, { ...Object.fromEntries(def.coefficients.map((c) => [c.key, c.default])), ...calc.coefficients }),
@@ -34,19 +61,7 @@ export function CalculatorWidget({ calc }: { calc: CalculatorDto }) {
   const five = result.projection[result.projection.length - 1];
   const isDefault = def.inputs.every((i) => clean[i.key] === defaults[i.key]);
 
-  const share = async () => {
-    setSharing(true);
-    // Always share the calculator's own page, also when the widget is embedded on the calculators hub.
-    const url = new URL(`/${locale}/calculators/${calc.slug}`, window.location.origin);
-    Object.entries(clean).forEach(([k, v]) => url.searchParams.set(k, String(v)));
-    try {
-      await api.calculators.compute(calc.slug, clean, true); // records an anonymous, versioned result
-    } catch { /* sharing still works without saving */ }
-    const text = `${t('shareText', { waste: n(result.wasteKgPerYear) })} ${url.toString()}`;
-    if (navigator.share) await navigator.share({ title: calc.name, text, url: url.toString() }).catch(() => undefined);
-    else { await navigator.clipboard.writeText(text); toast.success(t('copied')); }
-    setSharing(false);
-  };
+  const { share, sharing } = useShareResult(calc, clean, t('shareText', { waste: n(result.wasteKgPerYear) }));
 
   const metrics: { icon: LucideIcon; label: string; value: string; sub?: string }[] = [
     ...(result.itemsAvoidedPerYear > 0 ? [{ icon: PackageX, label: t('itemsAvoided'), value: n(result.itemsAvoidedPerYear, 0) }] : []),
@@ -137,7 +152,7 @@ export function CalculatorWidget({ calc }: { calc: CalculatorDto }) {
 }
 
 /** Label, a filled slider and a number field with its unit; min/max shown below. */
-function InputRow({ spec, locale, value, onChange, onCommit }: { spec: InputSpec; locale: string; value: number; onChange: (v: number) => void; onCommit: () => void }) {
+export function InputRow({ spec, locale, value, onChange, onCommit }: { spec: InputSpec; locale: string; value: number; onChange: (v: number) => void; onCommit: () => void }) {
   const id = `in-${spec.key}`;
   const label = locale === 'km' ? spec.labelKm : spec.labelEn;
   const unit = locale === 'km' ? spec.unitKm : spec.unitEn;

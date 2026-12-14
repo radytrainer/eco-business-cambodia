@@ -290,7 +290,15 @@
     "how3Title": "Share it",
     "how3": "Share your results (an anonymous copy is saved) or read the methodology and sources.",
     "methodLink": "How it is calculated & sources",
-    "tryNow": "Try it now: change the numbers and the results update instantly."
+    "tryNow": "Try it now: change the numbers and the results update instantly.",
+    "perYear": "per year",
+    "oneOff": "one-off",
+    "fiveYearSavings": "Saved over 5 years",
+    "plasticAvoided": "Plastic kept out of landfill",
+    "itemsSaved": "Single-use items saved",
+    "impactTitle": "Environmental impact per year",
+    "businessDisclaimer": "As costs vary widely between cities and types of businesses in Cambodia, we cannot estimate and include everything. Please use this as a guideline and adjust it to your own situation. Good luck!",
+    "shareTextBusiness": "Switching to reusables could save my business {money} a year. Calculate yours:"
   },
   "learn": {
     "title": "Environmental info",

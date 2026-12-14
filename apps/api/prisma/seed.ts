@@ -14,7 +14,7 @@
  */
 import { Prisma, PrismaClient } from '@prisma/client';
 import * as argon2 from 'argon2';
-import { CALCULATORS, defaultCoefficients } from '@eco/calculators';
+import { CALCULATORS, defaultCoefficients, defaultMethodologyEn } from '@eco/calculators';
 import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS, type RoleKey } from '@eco/shared-types';
 import { syncDistricts } from './sync-districts';
 
@@ -171,20 +171,6 @@ const MATERIALS: [string, string, string, string][] = [
   ['cooking-oil', 'Used cooking oil', 'ប្រេងឆាចាស់', 'droplet'],
 ];
 
-const CALC_META: Record<string, { en: string; km: string; descEn: string; descKm: string }> = {
-  'plastic-bottles': { en: 'Plastic Bottle Calculator', km: 'ម៉ាស៊ីនគណនាដបប្លាស្ទិក', descEn: 'See how much plastic and money you save by refilling your own bottle.', descKm: 'មើលថាតើអ្នកសន្សំប្លាស្ទិក និងប្រាក់បានប៉ុន្មាន ដោយចាក់ទឹកបំពេញដបផ្ទាល់ខ្លួន។' },
-  'coffee-cups': { en: 'Coffee Cup Calculator', km: 'ម៉ាស៊ីនគណនាកែវកាហ្វេ', descEn: 'Estimate the waste avoided by bringing a reusable cup.', descKm: 'ប៉ាន់ស្មានសំណល់ដែលជៀសវាងបាន ដោយយកកែវប្រើឡើងវិញមក។' },
-  'plastic-bags': { en: 'Plastic Bag Calculator', km: 'ម៉ាស៊ីនគណនាថង់ប្លាស្ទិក', descEn: 'How many plastic bags could you refuse in a year?', descKm: 'តើអ្នកអាចបដិសេធថង់ប្លាស្ទិកបានប៉ុន្មានក្នុងមួយឆ្នាំ?' },
-  'waste-reduction': { en: 'Household Waste Reduction Calculator', km: 'ម៉ាស៊ីនគណនាការកាត់បន្ថយសំណល់គ្រួសារ', descEn: 'Estimate how much waste your household keeps out of landfill by composting and recycling.', descKm: 'ប៉ាន់ស្មានបរិមាណសំណល់ដែលគ្រួសាររបស់អ្នកមិនបញ្ជូនទៅកន្លែងចាក់សំរាម។' },
-  'reusable-packaging': { en: 'Reusable Packaging Savings Calculator', km: 'ម៉ាស៊ីនគណនាការសន្សំពីការវេចខ្ចប់ប្រើឡើងវិញ', descEn: 'For restaurants and shops: compare single-use and reusable take-away packaging.', descKm: 'សម្រាប់ភោជនីយដ្ឋាន និងហាង៖ ប្រៀបធៀបការវេចខ្ចប់ប្រើតែម្តង និងប្រើឡើងវិញ។' },
-};
-
-const METHODOLOGY_EN = (slug: string) => {
-  const def = CALCULATORS.find((c) => c.slug === slug)!;
-  const lines = def.coefficients.map((c) => `- **${c.labelEn}**: ${c.default} ${c.unit}`).join('\n');
-  return `This calculator multiplies your inputs by the coefficients below to estimate yearly figures, then projects them over five years.\n\n${lines}\n\n**Important:** these are estimates based on average assumptions, not independently verified measurements. Real impact depends on local conditions, product types and disposal routes. Default coefficients are placeholders pending review by the platform team; the version number shows which set of assumptions produced each result.`;
-};
-
 // ------------------------------------------------------------------ demo data
 
 const NAME_PARTS: Record<string, [string[], string[]]> = {
@@ -282,13 +268,12 @@ async function main() {
     await prisma.ecoAction.upsert({ where: { slug }, create: { slug, nameEn: en, nameKm: km, group, sortOrder: i }, update: { nameEn: en, nameKm: km, group, sortOrder: i } });
   }
 
-  // ---- calculators (coefficient v1 = illustrative defaults)
+  // ---- calculators (coefficient v1 = illustrative defaults). The API also creates missing ones at start-up.
   for (const [i, def] of CALCULATORS.entries()) {
-    const m = CALC_META[def.slug]!;
     const calc = await prisma.calculator.upsert({
       where: { slug: def.slug },
-      create: { slug: def.slug, audience: def.audience, nameEn: m.en, nameKm: m.km, descriptionEn: m.descEn, descriptionKm: m.descKm, methodologyEn: METHODOLOGY_EN(def.slug), sortOrder: i },
-      update: { nameEn: m.en, nameKm: m.km, descriptionEn: m.descEn, descriptionKm: m.descKm },
+      create: { slug: def.slug, audience: def.audience, nameEn: def.nameEn, nameKm: def.nameKm, descriptionEn: def.descriptionEn, descriptionKm: def.descriptionKm, methodologyEn: defaultMethodologyEn(def), sortOrder: i },
+      update: { nameEn: def.nameEn, nameKm: def.nameKm, descriptionEn: def.descriptionEn, descriptionKm: def.descriptionKm, sortOrder: i },
     });
     const hasSet = await prisma.calculatorCoefficientSet.count({ where: { calculatorId: calc.id } });
     if (!hasSet) {

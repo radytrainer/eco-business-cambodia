@@ -1,4 +1,4 @@
-import { Calculator, Coffee, Milk, Package, Recycle, ShoppingBag, type LucideIcon } from 'lucide-react';
+import { BedDouble, Calculator, Coffee, CupSoda, Milk, Package, Recycle, ShoppingBag, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /** One recognisable icon per calculator; unknown slugs fall back to a generic calculator. */
@@ -8,6 +8,8 @@ const ICONS: Record<string, LucideIcon> = {
   'plastic-bags': ShoppingBag,
   'waste-reduction': Recycle,
   'reusable-packaging': Package,
+  'hotel-bottles': BedDouble,
+  'coffee-shop-cups': CupSoda,
 };
 
 export function calculatorIcon(slug: string): LucideIcon {
@@ -21,6 +23,8 @@ const THEMES: Record<string, { bg: string; fg: string }> = {
   'plastic-bags': { bg: 'from-rose-100 to-rose-200', fg: 'text-rose-700' },
   'waste-reduction': { bg: 'from-brand-100 to-brand-200', fg: 'text-brand-800' },
   'reusable-packaging': { bg: 'from-violet-100 to-violet-200', fg: 'text-violet-700' },
+  'hotel-bottles': { bg: 'from-cyan-100 to-teal-200', fg: 'text-teal-700' },
+  'coffee-shop-cups': { bg: 'from-orange-100 to-amber-200', fg: 'text-orange-800' },
 };
 
 export function calculatorTheme(slug: string) {

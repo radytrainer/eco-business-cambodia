@@ -188,3 +188,11 @@ The old website listed each business's "Eco-actions". They are now a first-class
 
 ### Verification
 - Full rehearsal against a throwaway PostGIS 16 database, with the stock `postgres:16` image running the restore script: 301 businesses, 770 articles, 1,194 media files, 210 districts, 8 migrations restored; 0 localhost links left; demo users suspended; a second run refused (exit 2). `create-admin` tested on a scratch copy (weak or mismatched password and demo addresses refused; roles SUPER_ADMIN + USER; argon2id hash). `terraform validate` passes. Nothing has run on AWS yet.
+
+## Business calculators from the original website (2026-12-14)
+
+- **Hotel Water Bottle** and **Coffee Shop Cup** calculators (`hotel-bottles`, `coffee-shop-cups` in `@eco/calculators`), carried over from the original site's Calconic calculators with the same formulas and default prices. The formulas were worked out from the old site's results and confirmed with two sets of the owner's test inputs.
+- Two changes agreed with the owner: reusables are bought in whole units (the old coffee calculator showed 8 cups but charged for 7.5), and savings are shown as **first year** (includes buying the reusables) and **every year after**, plus a 5-year total.
+- Layout like the original: "About your hotel/shop" → "About reusables" → savings, every price editable, the original disclaimer (EN/KM); our plastic-kg and CO₂ estimates are shown alongside. Web (`business-calculator.tsx`) and mobile (`calculator-panel.tsx`) render any calculator that declares `sections`.
+- Calculator names, descriptions and display order (Coffee Shop Cup, Hotel Water Bottle, Reusable Packaging Savings, then the personal calculators) live in the calculator definitions. At start-up the API adds missing calculators (coefficient version 1) and applies the order, so a deploy needs no seed step; nothing else about existing calculators is changed.
+- Tests: calculator package 11/11 (both owner test cases and the old-site defaults), API unit 27/27.

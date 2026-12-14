@@ -1,9 +1,9 @@
-import { Controller, Get, Module, NotFoundException, Param, Patch, Post } from '@nestjs/common';
+import { Controller, Get, Injectable, Logger, Module, NotFoundException, OnApplicationBootstrap, Param, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Prisma } from '@prisma/client';
 import { randomBytes } from 'crypto';
-import { getCalculator, runCalculator } from '@eco/calculators';
+import { CALCULATORS, defaultCoefficients, defaultMethodologyEn, getCalculator, runCalculator } from '@eco/calculators';
 import { PERMISSIONS, type CalculatorDto, type Locale } from '@eco/shared-types';
 import { calculatorComputeSchema, calculatorCoefficientsSchema, calculatorMetaUpdateSchema, localeSchema, z } from '@eco/validation';
 import { CurrentUser, Public, ReqCtx, RequirePermissions } from '../common/decorators';
@@ -136,5 +136,67 @@ export class CalculatorsController {
   }
 }
 
-@Module({ controllers: [CalculatorsController] })
+/**
+ * Creates calculators that exist in the shared package but not yet in the database (e.g. after a
+ * deploy that adds one), with coefficient version 1 = the package defaults, and applies the display
+ * order of CALCULATORS. Nothing else about existing calculators is changed, so administrators'
+ * names, texts and coefficient versions are kept.
+ */
+@Injectable()
+export class CalculatorDefinitionsSync implements OnApplicationBootstrap {
+  private readonly log = new Logger('Calculators');
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
+  ) {}
+
+  async onApplicationBootstrap() {
+    try {
+      const existing = await this.prisma.calculator.findMany({ select: { slug: true, sortOrder: true } });
+      const order = new Map(CALCULATORS.map((d, i) => [d.slug, i]));
+      const created: string[] = [];
+      let reordered = 0;
+      // The display order is defined by the order of CALCULATORS (administrators cannot change it).
+      for (const c of existing) {
+        const want = order.get(c.slug);
+        if (want !== undefined && want !== c.sortOrder) {
+          await this.prisma.calculator.update({ where: { slug: c.slug }, data: { sortOrder: want } });
+          reordered++;
+        }
+      }
+      const known = new Set(existing.map((c) => c.slug));
+      for (const def of CALCULATORS.filter((d) => !known.has(d.slug))) {
+        try {
+          await this.prisma.calculator.create({
+            data: {
+              slug: def.slug, audience: def.audience, sortOrder: order.get(def.slug)!,
+              nameEn: def.nameEn, nameKm: def.nameKm, descriptionEn: def.descriptionEn, descriptionKm: def.descriptionKm,
+              methodologyEn: defaultMethodologyEn(def),
+              coefficientSets: {
+                create: {
+                  version: 1, isActive: true, values: defaultCoefficients(def),
+                  sources: def.coefficients.map((c) => ({ key: c.key, label: `${c.labelEn} — illustrative default, replace with a sourced value` })),
+                },
+              },
+            },
+          });
+          created.push(def.slug);
+        } catch (e) {
+          // Another instance created it at the same moment.
+          if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')) throw e;
+        }
+      }
+      if (created.length || reordered) {
+        await this.redis.delPrefix('calc:');
+        if (created.length) this.log.log(`Added calculators: ${created.join(', ')}`);
+        if (reordered) this.log.log(`Calculator order updated (${reordered})`);
+      }
+    } catch (e) {
+      // Never block start-up for this; the calculators page simply lists what exists.
+      this.log.warn(`Calculator sync skipped: ${(e as Error).message}`);
+    }
+  }
+}
+
+@Module({ controllers: [CalculatorsController], providers: [CalculatorDefinitionsSync] })
 export class CalculatorsModule {}
