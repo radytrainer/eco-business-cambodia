@@ -4,8 +4,7 @@ import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { randomUUID } from 'crypto';
 import sharp from 'sharp';
-// file-type v16 is the last CommonJS release
-import { fromBuffer } from 'file-type';
+import { sniffImage } from './sniff-image';
 import { PERMISSIONS, PERMISSION_STATUSES } from '@eco/shared-types';
 import { paginationQuerySchema, z } from '@eco/validation';
 import { CurrentUser, ReqCtx, RequirePermissions } from '../common/decorators';
@@ -48,9 +47,10 @@ export class MediaController {
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_BYTES, files: 1 } }))
   async upload(@UploadedFile() file: Express.Multer.File | undefined, @Body() body: Record<string, string>, @CurrentUser() user: AuthUser, @ReqCtx() ctx: RequestContext) {
     if (!file) throw new BadRequestException({ code: 'NO_FILE', message: 'No file uploaded' });
-    const type = await fromBuffer(file.buffer);
-    if (!type || !ALLOWED.has(type.mime)) throw new BadRequestException({ code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Only JPEG, PNG, WebP, GIF, AVIF or HEIC images are allowed' });
-    let out: { data: Buffer; info: sharp.OutputInfo };
+    // The type comes from the file's own bytes, never from its name or the Content-Type the client sent.
+    const mime = sniffImage(file.buffer);
+    if (!mime || !ALLOWED.has(mime)) throw new BadRequestException({ code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Only JPEG, PNG, WebP, GIF, AVIF or HEIC images are allowed' });
+    let out: { data: Buffer; info: { size: number; width: number; height: number } };
     try {
       out = await sharp(file.buffer, { limitInputPixels: 50_000_000 })
         .rotate()

@@ -66,7 +66,7 @@ export default async function LearnPage({ params, searchParams }: { params: Prom
   };
   const tab = (active: boolean) =>
     cn('inline-flex items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-2 text-sm no-underline transition', active ? 'border-brand-600 bg-brand-600 text-white shadow-card' : 'border-line bg-white text-ink hover:border-brand-300 hover:bg-brand-50');
-  const count = (active: boolean) => cn('rounded-full px-1.5 text-xs tabular-nums', active ? 'bg-white/20 text-white' : 'bg-sand-100 text-ink-muted');
+  const count = (active: boolean) => cn('rounded-full px-1.5 text-xs tabular-nums', active ? 'bg-brand-900/40 text-white' : 'bg-sand-100 text-ink-muted');
 
   const [featured, ...moreArticles] = latest.items;
 

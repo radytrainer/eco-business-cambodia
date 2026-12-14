@@ -200,3 +200,53 @@ The old website listed each business's "Eco-actions". They are now a first-class
 ### Only the old website's two calculators are shown (2026-12-14)
 
 The site and the app now show only **Coffee Shop** and **Hotel**. The five others (Reusable Packaging, Plastic Bottles, Coffee Cups, Plastic Bags, Waste Reduction) are moved to `RETIRED_CALCULATORS` in `packages/calculators`. Their formulas and tests are kept, and so are their database rows and past results; their pages return "not found" and they are hidden from the admin Calculators screen. To show one again, move it back into `CALCULATORS`.
+
+## Phases 6, 7 and 8: mobile, migration, testing & security (2026-12-14)
+
+### Completed
+- **Phase 7, migration**
+  - Importer bug fixed. It merged different branches because it dropped text in brackets and Khmer letters from names; it now compares the full name within the same province.
+  - New repair script `repair-merged-listings` fixes an already-imported database: 6 PTT branches, 3 Tela stations and 4 duplicate battery points; one missing listing created; two left-over demo records removed. It shows the changes first and applies them only with `--commit`.
+  - The migration check accepts deliberately merged records.
+  - New admin tool **Listings that need an exact pin** (Migration screen): paste a Google Maps link or coordinates, or drag the pin, then save or save & publish. Recorded in the audit log.
+  - Details in [old-site-import.md](database/old-site-import.md).
+- **Phase 8, testing & security**
+  - Accessibility: axe tests on 13 pages. Fixed low-contrast badges and labels, an invalid list role, and the 404 page's missing title (the page now has a title and `noindex`).
+  - Security:
+    - Content Security Policy on the web app.
+    - Lockout of an account after 10 wrong passwords in 15 minutes, whatever the IP address.
+    - Upload type read from the file's bytes; the `file-type` package removed.
+    - `sharp` upgraded; vulnerable sub-dependencies pinned. `pnpm audit --prod` went from 13 advisories to 6; the 6 left are all in build and test tools.
+  - New end-to-end tests for uploads (EXIF removed, SVG and PHP refused), Excel export, the lockout and the pin tool.
+  - Load-test script: `scripts/load-test.mjs`.
+  - [UAT plan](testing/uat-plan.md).
+  - Details in [testing.md](testing/testing.md).
+- **Phase 6, mobile**
+  - The search screen has group chips (Food & Drink, Accommodation, Eco-Businesses), like the web directory.
+  - Links shared from Expo Go now open the right screen on a cold start, instead of the home screen (`+native-intent.tsx`).
+  - The calculators screen shows the two remaining calculators full width; an old calculator link shows "no longer available".
+  - New screen tests: calculator with the owner's inputs, search groups, link handling.
+
+### Verification
+- Calculators 12/12.
+- API unit 32/32 and end-to-end 40/40.
+- Web Playwright 28/28.
+- axe: 0 serious violations. CSP: 0 violations.
+- Mobile Jest 35/35; `tsc` and ESLint clean.
+- Migration check: 1,093 records, 0 errors, 0 warnings (was 28 errors).
+- Load test: 25 concurrent clients, 0 errors; search p95 under 200 ms; map p95 under 100 ms.
+- On the Android emulator: search groups, and opening a calculator link with the app closed.
+
+### Not yet done / needs the owner
+1. **58 listings need an exact map pin** before they can be published. Use the new admin tool; a moderator can do about 20 an hour.
+2. Decide what to do with online-only listings (e.g. "(FB Group)") that have no shop to pin.
+3. **App store builds:**
+   - an Expo (EAS) account and project ID;
+   - a Google Maps Android API key;
+   - an Apple developer account (USD 99/year) for iOS.
+4. People for the UAT plan, including a Khmer reader to review the Khmer text.
+5. Written permission from the old site's owner for the imported content (checklist A7). The verbal permission is noted.
+6. Not tested yet:
+   - Lighthouse scores;
+   - photo upload from the mobile app on a real phone (the server side is covered by tests);
+   - a load test against the real server.

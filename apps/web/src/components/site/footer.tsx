@@ -67,11 +67,11 @@ export async function Footer({ settings }: { settings: PublicSettingsDto | null 
       {s && (s.attributionLogos.length > 0 || s.partners.length > 0 || (s.supporters ?? []).length > 0) && (
         <section className="border-t border-line" aria-labelledby="footer-partners">
           <div className="container-page py-6">
-            <h2 id="footer-partners" className="mb-3 text-center text-[11px] font-semibold tracking-[0.14em] text-ink-muted/80 uppercase">{t('footer.behindPlatform')}</h2>
+            <h2 id="footer-partners" className="mb-3 text-center text-[11px] font-semibold tracking-[0.14em] text-ink-muted uppercase">{t('footer.behindPlatform')}</h2>
             <PartnerLogos attribution={s.attributionLogos} partners={s.partners} locale={locale} className="mx-auto max-w-3xl" />
             {(s.supporters ?? []).length > 0 && (
               <>
-                <h2 className="mt-6 mb-3 text-center text-[11px] font-semibold tracking-[0.14em] text-ink-muted/80 uppercase">{t('footer.supportedBy')}</h2>
+                <h2 className="mt-6 mb-3 text-center text-[11px] font-semibold tracking-[0.14em] text-ink-muted uppercase">{t('footer.supportedBy')}</h2>
                 <PartnerLogos attribution={[]} partners={s.supporters} locale={locale} className="mx-auto max-w-3xl" />
               </>
             )}

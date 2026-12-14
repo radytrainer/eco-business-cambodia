@@ -21,6 +21,12 @@ describe('checkRow', () => {
     expect(codes(bad)).toEqual(expect.arrayContaining(['error:RIGHTS_NOT_CLEARED', 'error:PROVENANCE_MISMATCH', 'error:OUTSIDE_CAMBODIA', 'error:NO_ENGLISH_NAME']));
   });
 
+  it('accepts a record merged into the listing of the same place, but not across source systems', () => {
+    const merged: MigratedRow = { ...good, notes: 'Merged into the listing from another old table', business: { ...good.business!, sourceId: 'r0' } };
+    expect(codes(merged)).toEqual([]);
+    expect(codes({ ...merged, business: { ...merged.business!, sourceSystem: 'other' } })).toEqual(['error:PROVENANCE_MISMATCH']);
+  });
+
   it('reports a missing entity and stops there', () => {
     expect(codes({ ...good, business: null })).toEqual(['error:ENTITY_MISSING']);
   });

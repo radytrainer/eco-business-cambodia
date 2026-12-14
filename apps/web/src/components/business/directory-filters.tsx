@@ -214,7 +214,7 @@ export function DirectoryFilters({ data, fixedCategory, total }: { data: FilterD
                   >
                     <Icon className={cn('size-5 shrink-0', active ? 'text-white' : 'text-brand-700')} aria-hidden />
                     <span className="min-w-0 flex-1 font-medium whitespace-nowrap sm:truncate">{label}</span>
-                    {count != null && <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums', active ? 'bg-white/20 text-white' : 'bg-sand-100 text-ink-muted')}>{count}</span>}
+                    {count != null && <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums', active ? 'bg-brand-900/40 text-white' : 'bg-sand-100 text-ink-muted')}>{count}</span>}
                   </button>
                 </li>
               );

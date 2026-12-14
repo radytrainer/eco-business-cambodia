@@ -33,6 +33,19 @@ export const norm = (s: unknown) =>
     .replace(/\(demo\)|\(.*?\)/g, '')
     .replace(/[^a-z0-9]/g, '');
 
+/**
+ * Key for "is this the same place?" when merging duplicates. Unlike `norm` it keeps text in brackets
+ * ("PTT Gas Station (Maeda)" is not "PTT Gas Station (C7 Hanoi)") and Khmer letters (Khmer-only names
+ * used to collapse to an empty key and merge with each other).
+ */
+export const nameKey = (s: unknown) =>
+  String(s ?? '')
+    .toLowerCase()
+    .normalize('NFKC')
+    .replace(/&amp;/g, '&')
+    .replace(/\(demo\)/g, '')
+    .replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+
 export const normFacebook = (u: unknown) => {
   const m = String(u ?? '').toLowerCase().match(/facebook\.com\/(?:pg\/|pages\/)?([^/?#\s]+)/);
   return m ? m[1].replace(/[^a-z0-9.]/g, '') : '';
@@ -92,7 +105,7 @@ export function provinceFor(city: string, lat?: number, lng?: number): string {
 }
 
 /** Province centre, used only when nothing better is known (the listing then waits for review). */
-const PROVINCE_CENTRE: Record<string, [number, number]> = {
+export const PROVINCE_CENTRE: Record<string, [number, number]> = {
   'phnom-penh': [11.5564, 104.9282], 'siem-reap': [13.3633, 103.856], battambang: [13.0957, 103.2022], kampot: [10.6104, 104.1815],
   kep: [10.4829, 104.3167], mondulkiri: [12.455, 107.188], kratie: [12.4881, 106.0188], 'preah-sihanouk': [10.6253, 103.5234],
   'kampong-chhnang': [12.25, 104.6667], 'koh-kong': [11.6175, 102.9849],
@@ -364,9 +377,24 @@ async function context(prisma: PrismaClient, snap: Snapshot, o: Opts, storage: S
     await tx.migrationRecord.create({ data: { sourceSystem: SOURCE_SYSTEM, sourceTable: table, sourceId, entityType, entityId, permissionStatus: o.permission, originalAuthor: author.slice(0, 200), license: o.license.slice(0, 200), notes: notes?.slice(0, 1000), migratedById: o.actorId } });
   }
 
-  const byName = new Map<string, { id?: string }>();
-  for (const b of await prisma.business.findMany({ where: { sourceSystem: SOURCE_SYSTEM, deletedAt: null }, select: { id: true, translations: { where: { locale: 'en' }, select: { name: true } } } })) if (b.translations[0]) byName.set(norm(b.translations[0].name), { id: b.id });
+  const byName = new Map<string, Twin[]>();
+  for (const b of await prisma.business.findMany({ where: { sourceSystem: SOURCE_SYSTEM, deletedAt: null }, select: { id: true, province: { select: { slug: true } }, translations: { where: { locale: 'en' }, select: { name: true } } } })) {
+    if (b.translations[0]) addTwin(byName, b.translations[0].name.replace(BATTERY_SUFFIX, ''), { id: b.id, province: b.province.slug });
+  }
   return { pdf, prisma, snap, o, report, byName, provinces, categories, pins, resolved, usedPins, existing, image, record };
+}
+
+/** A listing already created in this run or an earlier one, that a later record of the same place merges into. */
+export interface Twin { id?: string; province: string }
+export const BATTERY_SUFFIX = / – battery drop-off$/;
+function addTwin(map: Map<string, Twin[]>, name: string, t: Twin) {
+  const k = nameKey(name);
+  if (k) map.set(k, [...(map.get(k) ?? []), t]);
+}
+/** Same name (brackets and Khmer included) and the same province; a record without a city matches any province. */
+export function findTwin(map: Map<string, Twin[]>, name: string, city: string): Twin | undefined {
+  const all = map.get(nameKey(name)) ?? [];
+  return city.trim() ? all.find((t) => t.province === provinceFor(city)) : all[0];
 }
 
 async function uniqueSlug(exists: (slug: string) => Promise<boolean>, base: string) {
@@ -379,7 +407,7 @@ async function uniqueSlug(exists: (slug: string) => Promise<boolean>, base: stri
 }
 
 /** District centres (same values as prisma/seed.ts), used to pick the nearest district for a pin. */
-const DISTRICT_CENTRE: Record<string, [number, number]> = {
+export const DISTRICT_CENTRE: Record<string, [number, number]> = {
   'chamkar-mon': [11.548, 104.924],
   'doun-penh': [11.574, 104.922],
   'prampir-makara': [11.566, 104.907],
@@ -400,7 +428,7 @@ const DISTRICT_CENTRE: Record<string, [number, number]> = {
   'kratie-city': [12.488, 106.019],
 };
 
-function nearestDistrict(province: { districts: { id: string; slug: string }[] }, lat: number, lng: number) {
+export function nearestDistrict(province: { districts: { id: string; slug: string }[] }, lat: number, lng: number) {
   let best: { id: string; d: number } | undefined;
   for (const d of province.districts) {
     const c = DISTRICT_CENTRE[d.slug];
@@ -464,13 +492,16 @@ interface BizInput {
   sourceTable: string; rec: Rec; nameEn: string; descEn?: string; descKm?: string; categorySlugs: string[]; city: string;
   facebook?: string; website?: string; phone?: string; mapLink?: string; pinFolders: RegExp; ecoActionIds?: string[];
   logo?: string; covers?: string[]; createdAt?: string; fixedPin?: Pin;
+  /** Name used to find a listing of the same place (defaults to nameEn). */
+  mergeName?: string;
 }
 
 async function createBusiness(ctx: Ctx, b: BizInput) {
   const { prisma, o, report, provinces, categories, pins, resolved, usedPins, existing } = ctx;
   if (existing.has(b.rec.id)) return void report.businesses.skipped++;
   // The same place listed in two old tables (e.g. an eco-business that is also a recycler) becomes one listing.
-  const twin = ctx.byName.get(norm(b.nameEn));
+  // Battery points from the old map are matched on the place's own name (without " – battery drop-off").
+  const twin = findTwin(ctx.byName, (b.mergeName ?? b.nameEn).replace(BATTERY_SUFFIX, ''), b.city);
   if (twin) {
     report.businesses.merged = (report.businesses.merged ?? 0) + 1;
     if (!o.commit || !twin.id) return;
@@ -505,8 +536,8 @@ async function createBusiness(ctx: Ctx, b: BizInput) {
   if (!cats.length) return void report.warnings.push(`${b.nameEn}: no category`);
   report.businesses.byCategory[cats[0].slug] = (report.businesses.byCategory[cats[0].slug] ?? 0) + 1;
   report.businesses.created++;
-  const entry: { id?: string } = {};
-  ctx.byName.set(norm(b.nameEn), entry);
+  const entry: Twin = { province: provinceSlug };
+  addTwin(ctx.byName, b.nameEn.replace(BATTERY_SUFFIX, ''), entry);
   if (!o.commit) return;
 
   const sourcePage = `${SITE}/item-detail-businesses?recordId=${b.rec.id}`;

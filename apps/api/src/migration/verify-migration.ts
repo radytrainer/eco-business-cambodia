@@ -36,6 +36,8 @@ export interface MigratedRow {
   license: string | null;
   originalAuthor: string | null;
   migratedById: string | null;
+  /** Set by the importer; "Merged into …" marks a record that was deliberately folded into another record's listing. */
+  notes?: string | null;
   business: {
     deletedAt: Date | null;
     status: string;
@@ -64,7 +66,10 @@ export function checkRow(r: MigratedRow): Omit<MigrationIssue, 'migrationRecordI
   }
   const b = r.business;
   if (b.deletedAt) warn('ENTITY_DELETED', 'the migrated business has been deleted');
-  if (b.sourceSystem !== r.sourceSystem || b.sourceId !== r.sourceId) err('PROVENANCE_MISMATCH', 'business source fields do not match its migration record');
+  // A record merged into the listing of the same place (listed in two old tables) points to a listing created from another record.
+  const merged = /^merged into/i.test(r.notes ?? '');
+  if (!merged && (b.sourceSystem !== r.sourceSystem || b.sourceId !== r.sourceId)) err('PROVENANCE_MISMATCH', 'business source fields do not match its migration record');
+  if (merged && b.sourceSystem !== r.sourceSystem) err('PROVENANCE_MISMATCH', 'merged into a listing from another source system');
   if (!b.hasEnglishName) err('NO_ENGLISH_NAME', 'business has no English name');
   if (!(b.latitude >= 9.5 && b.latitude <= 14.8 && b.longitude >= 102.3 && b.longitude <= 107.7)) err('OUTSIDE_CAMBODIA', 'coordinates are outside Cambodia');
   if (!b.categoryActive) warn('CATEGORY_INACTIVE', 'primary category has been deactivated');

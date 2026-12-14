@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { PrismaClient } from '@prisma/client';
 import { createHash, randomBytes } from 'crypto';
+import sharp from 'sharp';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
 import { RedisService } from '../src/redis/redis.service';
@@ -452,6 +453,104 @@ describe('Eco Business API (e2e)', () => {
       expect(await find('all')).toBeUndefined();
       const log = (await http.get('/api/v1/admin/audit-logs').query({ entityType: 'contact_message' }).set({ Authorization: `Bearer ${(await login('superadmin@demo.eco-business.local')).accessToken}` }).expect(200)).body.data;
       expect(log.some((l: { action: string; entityId: string }) => l.action === 'contact_message.delete' && l.entityId === msg.id)).toBe(true);
+    });
+  });
+
+  describe('imported listings waiting for a map pin', () => {
+    it('lists them for moderators, refuses pins outside Cambodia, and sets the pin and publishes', async () => {
+      const biz = await prisma.business.create({
+        data: {
+          slug: `e2e-needs-pin-${uniq}`, status: 'SUBMITTED', primaryCategoryId: ids.category, provinceId: ids.province, latitude: 11.5564, longitude: 104.9282,
+          sourceSystem: 'e2e', sourceId: `pin-${uniq}`, translations: { create: [{ locale: 'en', name: `E2E Needs Pin ${uniq}`, description: 'Imported listing placed at the province centre.' }] },
+          categories: { create: [{ categoryId: ids.category }] },
+        },
+      });
+      await prisma.migrationRecord.create({ data: { sourceSystem: 'e2e', sourceTable: 'pins', sourceId: `pin-${uniq}`, entityType: 'business', entityId: biz.id, permissionStatus: 'LICENSED', notes: 'Location approximate (province centre): set the exact pin before publishing.' } });
+
+      const user = await login('user@demo.eco-business.local');
+      await http.get('/api/v1/admin/businesses/needs-pin').set({ Authorization: `Bearer ${user.accessToken}` }).expect(403);
+      const mod = { Authorization: `Bearer ${(await login('moderator@demo.eco-business.local')).accessToken}` };
+      const list = async () => (await http.get('/api/v1/admin/businesses/needs-pin').set(mod).expect(200)).body.data as { id: string; name: string; sourceTable: string }[];
+      expect((await list()).find((b) => b.id === biz.id)).toMatchObject({ name: `E2E Needs Pin ${uniq}`, sourceTable: 'pins' });
+
+      await http.patch(`/api/v1/admin/businesses/${biz.id}/location`).set(mod).send({ latitude: 13.75, longitude: 100.5 }).expect(400); // Bangkok
+      await http.patch(`/api/v1/admin/businesses/${biz.id}/location`).set(mod).send({ latitude: 11.571234, longitude: 104.911234, publish: true }).expect(200);
+
+      const after = await prisma.business.findUniqueOrThrow({ where: { id: biz.id } });
+      expect(after.status).toBe('PUBLISHED');
+      expect(Number(after.latitude)).toBeCloseTo(11.571234, 6);
+      expect((await list()).find((b) => b.id === biz.id)).toBeUndefined();
+      const rec = await prisma.migrationRecord.findFirstOrThrow({ where: { entityId: biz.id } });
+      expect(rec.notes).toMatch(/Exact pin set by an administrator/);
+      await http.get(`/api/v1/businesses/${biz.slug}`).expect(200);
+      // Publishing again is refused; moving the pin of a live listing is allowed.
+      await http.patch(`/api/v1/admin/businesses/${biz.id}/location`).set(mod).send({ latitude: 11.57, longitude: 104.91, publish: true }).expect(409);
+      await http.patch(`/api/v1/admin/businesses/${biz.id}/location`).set(mod).send({ latitude: 11.57, longitude: 104.91 }).expect(200);
+      expect(await prisma.auditLog.count({ where: { entityId: biz.id, action: 'business.location' } })).toBe(2);
+    });
+  });
+
+  describe('uploads and exports (after the sharp / file-type / exceljs security updates)', () => {
+    it('re-encodes a real photo to WebP without EXIF, and refuses files that are not images', async () => {
+      const auth = { Authorization: `Bearer ${(await login('owner@demo.eco-business.local')).accessToken}` };
+      const jpeg = await sharp({ create: { width: 64, height: 48, channels: 3, background: '#2f7d4f' } }).jpeg().withMetadata({ exif: { IFD0: { Copyright: 'secret-gps-owner' } } }).toBuffer();
+      const ok = await http.post('/api/v1/media').set(auth).attach('file', jpeg, { filename: 'photo.jpg', contentType: 'image/jpeg' });
+      expect([200, 201]).toContain(ok.status);
+      expect(ok.body.data).toMatchObject({ width: 64, height: 48 });
+      const stored = await prisma.mediaFile.findUniqueOrThrow({ where: { id: ok.body.data.id } });
+      expect(stored.mimeType).toBe('image/webp');
+      // The served file is WebP and carries no EXIF (where phone photos keep GPS positions).
+      const file = await http.get(new URL(stored.url, 'http://x').pathname)
+        .buffer(true).parse((res, cb) => { const parts: Buffer[] = []; res.on('data', (c: Buffer) => parts.push(c)); res.on('end', () => cb(null, Buffer.concat(parts))); })
+        .expect(200);
+      const meta = await sharp(file.body as Buffer).metadata();
+      expect(meta.format).toBe('webp');
+      expect(meta.exif).toBeUndefined();
+
+      // An SVG (can carry scripts) and a PHP file, both sent with an image name and type.
+      const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><rect width="10" height="10"/></svg>');
+      const bad1 = await http.post('/api/v1/media').set(auth).attach('file', svg, { filename: 'logo.png', contentType: 'image/png' });
+      expect(bad1.status).toBe(400);
+      expect(bad1.body.error.code).toBe('UNSUPPORTED_MEDIA_TYPE');
+      const bad2 = await http.post('/api/v1/media').set(auth).attach('file', Buffer.from('<?php system($_GET["c"]); ?>'), { filename: 'x.jpg', contentType: 'image/jpeg' });
+      expect(bad2.status).toBe(400);
+      // A real JPEG header followed by garbage is caught when sharp decodes it.
+      const broken = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), randomBytes(200)]);
+      const bad3 = await http.post('/api/v1/media').set(auth).attach('file', broken, { filename: 'broken.jpg', contentType: 'image/jpeg' });
+      expect(bad3.status).toBe(400);
+      expect(bad3.body.error.code).toBe('INVALID_IMAGE');
+    });
+
+    it('exports a valid Excel file', async () => {
+      const sa = await login('superadmin@demo.eco-business.local');
+      const r = await http.get('/api/v1/admin/export/migration?format=xlsx').set('Authorization', `Bearer ${sa.accessToken}`)
+        .buffer(true).parse((res, cb) => { const parts: Buffer[] = []; res.on('data', (c: Buffer) => parts.push(c)); res.on('end', () => cb(null, Buffer.concat(parts))); })
+        .expect(200);
+      expect(r.headers['content-type']).toContain('spreadsheetml');
+      const body = r.body as Buffer;
+      expect(body.subarray(0, 2).toString('latin1')).toBe('PK'); // a zip container, as .xlsx files are
+      expect(body.length).toBeGreaterThan(1000);
+    });
+  });
+
+  describe('per-account login lockout', () => {
+    it('locks an email after 10 wrong passwords, from any address, until the password is reset', async () => {
+      const email = `lock-${uniq}@test.local`;
+      await http.post('/api/v1/auth/register').set('X-Client', 'mobile').send({ name: 'Lock Test', email, password: 'Passw0rd!' }).expect(201);
+      // Different client addresses each time: the per-IP limit does not stop this, the account lock does.
+      const attempt = (password: string, i: number) => http.post('/api/v1/auth/login').set('X-Forwarded-For', `198.51.100.${i}`).send({ email, password });
+      for (let i = 1; i <= 10; i++) expect((await attempt('wrong-pass1', i)).status).toBe(401);
+      const locked = await attempt('Passw0rd!', 11);
+      expect(locked.status).toBe(429);
+      expect(locked.body.error.code).toBe('TOO_MANY_ATTEMPTS');
+      const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+      expect(await prisma.auditLog.count({ where: { entityId: user.id, action: 'auth.login_locked' } })).toBe(1);
+
+      // A password reset unlocks it.
+      const token = randomBytes(32).toString('base64url');
+      await prisma.passwordResetToken.create({ data: { userId: user.id, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 600_000) } });
+      await http.post('/api/v1/auth/reset-password').send({ token, password: 'NewPassw0rd!' }).expect((r) => expect([200, 201, 204]).toContain(r.status));
+      expect((await attempt('NewPassw0rd!', 12)).status).toBe(200);
     });
   });
 });

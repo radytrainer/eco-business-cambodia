@@ -93,3 +93,21 @@ The 39-item "Plastic reduction" group was split (migration `20261213170000_eco_a
 
 The importer and the seed use the same groups.
 
+
+## Repair of merged listings (2026-12-14)
+
+The first import matched listings to each other by a simplified name: text in brackets and Khmer letters were removed. Some different branches therefore merged into one (six PTT battery points became the C7 Hanoi station; the three Tela stations became one listing called "Business"), and some battery points were created as separate listings next to the real business. The migration check reported 26 *PROVENANCE_MISMATCH* errors and 2 *ENTITY_MISSING* errors.
+
+- The importer now matches on the full name (brackets and Khmer kept, Unicode normalised) **and** the province, so the same name in two provinces stays two listings (`nameKey`, `findTwin` in `import-old-site.ts`, with a regression test).
+- `apps/api/src/cli/repair-merged-listings.ts` fixes a database that was imported before this change. It only reads the database (no network), shows what it would do, and changes nothing without `--commit`. A second run finds nothing to do.
+  - recreates the 6 PTT branches at their old-site pins and links their old records to them;
+  - gives the Tela and other battery listings their station names and their own records;
+  - creates *Friends n' Stuff Siem Reap* (kept Submitted, location approximate);
+  - merges a battery point within 100 m of a listing with the same name into that listing (categories added, the duplicate archived);
+  - removes 2 left-over demo migration records;
+  - writes every change to the audit log.
+- The migration check now accepts records whose note starts with "Merged into", because those records point to the listing they were merged into on purpose.
+
+Run it locally with `pnpm --filter @eco/api repair:merged-listings [--commit]`; on the server with `docker compose exec api node dist/cli/repair-merged-listings.js [--commit]`. Take a database backup first.
+
+**Result locally:** 17 changes; migration check 1,093 records, **0 errors, 0 warnings**. 58 listings still have an approximate location and wait for an administrator to set the pin (admin guide, "Listings that need a map pin").

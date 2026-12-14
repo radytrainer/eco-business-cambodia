@@ -16,6 +16,23 @@ Owner edits include **eco-actions**: check they are plausible for the type of bu
 
 Each category belongs to one **directory group** (Food & Drink, Accommodation or Eco-Businesses). Change it with the *Directory group* dropdown in **Taxonomy → Categories**; new categories default to Eco-Businesses. The group decides where the category appears in the *Eco-Biz Directory* menu, the directory tabs and the home page.
 
+### Reviewing new listings
+In **Businesses**, submitted listings have a **Review** button (filter *SUBMITTED* to see only those). It opens a panel with everything the owner entered: photos, categories, English and Khmer text, contact details, the pin on a map, eco-actions and opening hours. Click any business name to open the same panel.
+
+- At the top, a checklist shows what is **missing**. Red items make a listing hard to trust or find: no way to contact the business, no photo, no English description, or a pin that is only the province centre. Amber items are worth asking for: Khmer name and description, address, district, phone, eco-actions, opening hours. Click an item to jump to it; sections with gaps are coloured the same way.
+- **Approve & publish** makes the listing public and tells the owner.
+- **Reject with feedback** asks what needs to change. The text starts with the missing items, written as a request to the owner; edit it as you like. The owner sees it and can fix and resubmit.
+- If the panel says **Location is approximate**, use **Set exact pin…** first when you can. **Approve & publish** still works after a confirmation; the listing then stays in the *waiting for a map pin* list (marked *published*) until its pin is set.
+
+### Listings that need a map pin
+Some listings imported from the old site had no map pin, so they were placed at the centre of their district or province and kept **Submitted** (not public). They are listed under **Migration → Listings that need an exact pin**. For each one:
+
+1. Click **Set pin**. The dialog has links to search the business on Google Maps, and to its Facebook page or website when known.
+2. In Google Maps, right-click the exact place and copy the coordinates, or copy the page link. Paste either into the box: the pin moves there. You can also drag the pin or click the map.
+3. **Save pin only** keeps the listing private; **Save pin & publish** makes it public at once. Both are recorded in the audit log.
+
+Pins outside Cambodia are refused. A business that only exists online (for example a Facebook group with no shop) has no place on the map: leave it in the list or archive it.
+
 **Verify** a business only after a site visit, a phone check or document proof. Verified listings show a badge and rank higher.
 
 ## Content
@@ -28,6 +45,8 @@ Each category belongs to one **directory group** (Food & Drink, Accommodation or
 - Every active logo appears in the footer band **Behind this platform** and on the About page, with a short **caption** (English and Khmer) such as "Development partner". Set it when adding a logo, or with **Caption** on an existing one. The original owner always comes first.
 
 ## Calculators
+Only the **Coffee Shop Cup** and **Hotel Water Bottle** calculators are shown, as on the old website; the other five are retired in the code (`RETIRED_CALCULATORS`) and hidden here.
+
 Coefficients start as illustrative placeholders. Replace them with sourced values and add the sources (JSON). Saving creates a new version, and results already shared keep the version they were calculated with.
 
 ## Users & roles

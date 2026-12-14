@@ -15,6 +15,7 @@ import { Link } from '@/i18n/navigation';
 import { api } from '@/lib/api-client';
 import { formatDate } from '@/lib/utils';
 import { AdminHeader, downloadProtected, ListPager, SearchInput, usePagedList } from './admin-shell';
+import { NeedsPinPanel } from './needs-pin';
 
 const PERMISSION_STATUSES = ['OWNED', 'TRANSFERRED', 'LICENSED', 'PERMISSION_NEEDED', 'UNKNOWN'] as const;
 type Permission = (typeof PERMISSION_STATUSES)[number];
@@ -70,6 +71,8 @@ export function AdminMigration() {
         description="Every record imported from the legacy system, with its rights status, licence and original author. Review this before launch and keep the export with the signed migration summary."
         actions={<Button variant="outline" size="sm" loading={exporting} onClick={exportLog}><Download />Export log (CSV)</Button>}
       />
+
+      <NeedsPinPanel />
 
       {verify.isLoading ? <Skeleton className="h-28" /> : verify.isError || !verify.data ? (
         <Alert tone="danger">{(verify.error as Error)?.message ?? 'Could not run the verification'}</Alert>

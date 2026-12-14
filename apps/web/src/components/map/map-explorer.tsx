@@ -67,7 +67,7 @@ export function MapExplorer({ categories, locale }: { categories: CategoryDto[];
               <p className="text-xs font-semibold tracking-wide text-ink-muted uppercase">{t('map.categories')}</p>
               {filtered && <button type="button" onClick={clear} className="text-xs font-medium text-brand-700 hover:underline">{t('map.clear')}</button>}
             </div>
-            <ul className="grid grid-cols-2 gap-1.5" role="group" aria-label={t('map.categories')}>
+            <ul className="grid grid-cols-2 gap-1.5" aria-label={t('map.categories')}>
               {shown.map((c) => {
                 const on = selected.includes(c.slug);
                 return (

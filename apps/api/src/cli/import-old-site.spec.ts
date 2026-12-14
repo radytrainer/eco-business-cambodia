@@ -1,4 +1,4 @@
-import { decodeEntities, ecoKey, ECO_ALIASES, ECO_FIELDS, findPin, isPublished, list, normFacebook, provinceFor, text, topicCategory, toUrl } from './import-old-site';
+import { decodeEntities, ecoKey, ECO_ALIASES, ECO_FIELDS, findPin, findTwin, nameKey, type Twin, isPublished, list, normFacebook, provinceFor, text, topicCategory, toUrl } from './import-old-site';
 
 describe('old-site import rules', () => {
   it('maps old city names to provinces, splitting "Kampot & Kep" by coordinates', () => {
@@ -70,5 +70,20 @@ describe('sentenceCase', () => {
     expect(sentenceCase('Donate food waste to NGOs')).toBe('Donate food waste to NGOs');
     expect(sentenceCase('Cans/Cardboard given to Edjai')).toBe('Cans/cardboard given to Edjai');
     expect(sentenceCase('Low Energy Bulbs (public areas)')).toBe('Low energy bulbs (public areas)');
+  });
+
+  // Regression (2026-12-14): 9 PTT branches, two Khmer-named stations and a Siem Reap branch were merged into one listing each.
+  it('keeps branches apart: text in brackets and Khmer letters count, and twins must share a province', () => {
+    expect(nameKey('PTT Gas Station (Maeda)')).not.toBe(nameKey('PTT Gas Station (C7 Hanoi)'));
+    expect(nameKey('ស្ថានីយតេលា អូឡាំពិក')).not.toBe(nameKey('ស្ថានីយ៍ប្រេង តេលាទួលគោក'));
+    expect(nameKey('ស្ថានីយតេលា អូឡាំពិក')).not.toBe('');
+    expect(nameKey('Bong Bonlai ')).toBe(nameKey('Bong Bonlai'));
+    expect(nameKey('Farm To Table')).toBe(nameKey('Farm to Table'));
+    expect(nameKey('Cafe (Demo)')).toBe(nameKey('Cafe'));
+
+    const twins = new Map<string, Twin[]>([[nameKey("Friends n' Stuff"), [{ id: 'pp', province: 'phnom-penh' }]]]);
+    expect(findTwin(twins, "Friends n' Stuff", 'Phnom Penh')?.id).toBe('pp');
+    expect(findTwin(twins, "Friends n' Stuff", 'Siem Reap')).toBeUndefined();
+    expect(findTwin(twins, "Friends n' Stuff", '')?.id).toBe('pp'); // no city: same name is enough
   });
 });

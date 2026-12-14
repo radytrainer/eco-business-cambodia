@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import * as React from 'react';
 import { ActivityIndicator, FlatList, ScrollView, Text, TextInput, View } from 'react-native';
-import { categoryGroupFromSlug } from '@eco/shared-types';
+import { CATEGORY_GROUPS, CATEGORY_GROUP_SLUGS, categoryGroupFromSlug, type CategoryGroup } from '@eco/shared-types';
 import { BusinessRow } from '@/components/BusinessRow';
 import { Button, Chip, styles } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -13,11 +13,12 @@ import { colors } from '@/lib/theme';
 
 type Params = { q?: string; category?: string; group?: string; near?: string; verified?: string; featured?: string; sort?: string };
 
-/** Full search: text, near me, verified, category. Opened from the home screen, optionally with filters preset. */
+/** Full search: text, directory group, near me, verified, category. Opened from the home screen, optionally with filters preset. */
 export default function Search() {
   const { t, locale } = useI18n();
   const p = useLocalSearchParams<Params>();
-  const group = categoryGroupFromSlug(p.group);
+  // Directory group (Food & Drink / Accommodation / Eco-Businesses), switchable here like the website's tabs.
+  const [group, setGroup] = React.useState<CategoryGroup | undefined>(categoryGroupFromSlug(p.group));
   const [q, setQ] = React.useState(p.q ?? '');
   const [query, setQuery] = React.useState(p.q ?? '');
   const [category, setCategory] = React.useState<string | null>(p.category ?? null);
@@ -32,7 +33,7 @@ export default function Search() {
     queryKey: ['businesses', locale, query, category, group, verified, featured, coords, p.sort],
     initialPageParam: 1,
     queryFn: ({ pageParam }) => api.businesses.search({
-      page: pageParam, pageSize: 20, locale, q: query || undefined, category: category ?? undefined, group: !category && p.group ? p.group : undefined,
+      page: pageParam, pageSize: 20, locale, q: query || undefined, category: category ?? undefined, group: !category && group ? CATEGORY_GROUP_SLUGS[group] : undefined,
       verified: verified || undefined, featured: featured || undefined,
       ...(coords ? { lat: coords.lat, lng: coords.lng, radiusKm: 25, sort: 'distance' } : p.sort ? { sort: p.sort } : {}),
     }),
@@ -46,6 +47,11 @@ export default function Search() {
   React.useEffect(() => { if (p.near === '1' && !started.current) { started.current = true; void nearMe(); } }, [p.near, nearMe]);
 
   const visibleCats = (cats.data ?? []).filter((c) => !group || c.group === group);
+  const chooseGroup = (g: CategoryGroup | undefined) => {
+    setGroup(g);
+    // Keep the chosen category only if it belongs to the new group.
+    if (g && category && !(cats.data ?? []).some((c) => c.slug === category && c.group === g)) setCategory(null);
+  };
   return (
     <View style={styles.screen}>
       <Stack.Screen options={{ title: group ? t(`group_${group}`) : t('searchShort') }} />
@@ -54,10 +60,14 @@ export default function Search() {
           autoFocus={!p.near && !p.category && !p.group && !p.verified && !p.featured && !p.sort}
           accessibilityLabel={t('searchPlaceholder')} style={styles.input} clearButtonMode="while-editing" />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          <Chip label={t('all')} active={!group} onPress={() => chooseGroup(undefined)} />
+          {CATEGORY_GROUPS.map((g) => <Chip key={g} label={t(`group_${g}`)} active={group === g} onPress={() => chooseGroup(group === g ? undefined : g)} />)}
+        </ScrollView>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           <Chip label={locating ? '…' : `📍 ${t('nearMe')}`} active={!!coords} onPress={nearMe} />
           <Chip label={`✓ ${t('verified')}`} active={verified} onPress={() => setVerified((v) => !v)} />
           {(featured || p.featured === '1') && <Chip label={`★ ${t('featured')}`} active={featured} onPress={() => setFeatured((v) => !v)} />}
-          <Chip label={t('all')} active={!category} onPress={() => setCategory(null)} />
+          <Chip label={t('allCategories')} active={!category} onPress={() => setCategory(null)} />
           {visibleCats.map((c) => <Chip key={c.id} label={localizedName(c, locale)} active={category === c.slug} onPress={() => setCategory(category === c.slug ? null : c.slug)} />)}
         </ScrollView>
       </View>

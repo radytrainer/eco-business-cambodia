@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
 import { createHash, randomBytes, randomUUID } from 'crypto';
@@ -9,12 +9,23 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { PermissionService } from './permission.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { RedisService } from '../redis/redis.service';
 import { env } from '../config/env';
 import type { RequestContext } from '../common/request-context';
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 // Pre-computed hash used to keep login timing constant when the email doesn't exist.
 let dummyHash: Promise<string> | null = null;
+
+/**
+ * Per-account brute-force protection, on top of the per-IP rate limit (which an attacker can get around
+ * with many addresses): after LOGIN_MAX_FAILURES wrong passwords for one email within the window, that
+ * email cannot log in until the window ends. Counted for unknown emails too, so it reveals nothing.
+ * Resetting the password still works.
+ */
+export const LOGIN_MAX_FAILURES = 10;
+export const LOGIN_LOCK_SECONDS = 15 * 60;
+const failKey = (email: string) => `login-fail:${sha256(email.trim().toLowerCase())}`;
 
 export function ttlToSeconds(ttl: string): number {
   const m = /^(\d+)([smhd])$/.exec(ttl);
@@ -30,6 +41,7 @@ export class AuthService {
     private readonly perms: PermissionService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    private readonly redis: RedisService,
   ) {}
 
   async register(input: z.output<typeof registerSchema>, ctx: RequestContext) {
@@ -45,17 +57,40 @@ export class AuthService {
   }
 
   async login(input: z.output<typeof loginSchema>, ctx: RequestContext) {
+    const key = failKey(input.email);
+    const failures = Number(await this.redis.client.get(key).catch(() => null)) || 0;
+    if (failures >= LOGIN_MAX_FAILURES) {
+      throw new HttpException({ code: 'TOO_MANY_ATTEMPTS', message: 'Too many failed attempts. Try again in 15 minutes, or reset your password.' }, HttpStatus.TOO_MANY_REQUESTS);
+    }
     const user = await this.prisma.user.findFirst({ where: { email: input.email, deletedAt: null } });
     if (!user) {
       dummyHash ??= argon2.hash('timing-equaliser', { type: argon2.argon2id });
       await argon2.verify(await dummyHash, input.password).catch(() => false);
+      await this.loginFailed(key);
       throw new UnauthorizedException({ code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' });
     }
     const ok = await argon2.verify(user.passwordHash, input.password);
-    if (!ok) throw new UnauthorizedException({ code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' });
+    if (!ok) {
+      if ((await this.loginFailed(key)) === LOGIN_MAX_FAILURES) {
+        await this.audit.log({ ...ctx, userId: user.id }, { action: 'auth.login_locked', entityType: 'user', entityId: user.id, after: { minutes: LOGIN_LOCK_SECONDS / 60 } });
+      }
+      throw new UnauthorizedException({ code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' });
+    }
+    await this.redis.client.del(key).catch(() => undefined);
     if (user.status !== 'ACTIVE') throw new UnauthorizedException({ code: 'ACCOUNT_DISABLED', message: 'This account is suspended' });
     await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
     return this.issue(user.id, ctx);
+  }
+
+  /** Counts a failed login for this email; the count expires LOGIN_LOCK_SECONDS after the first failure. */
+  private async loginFailed(key: string): Promise<number> {
+    try {
+      const n = await this.redis.client.incr(key);
+      if (n === 1) await this.redis.client.expire(key, LOGIN_LOCK_SECONDS);
+      return n;
+    } catch {
+      return 0; // Redis down: the per-IP rate limit still applies
+    }
   }
 
   /**
@@ -179,6 +214,7 @@ export class AuthService {
       await tx.user.update({ where: { id: stored.userId }, data: { passwordHash } });
       await tx.refreshToken.updateMany({ where: { userId: stored.userId, revokedAt: null }, data: { revokedAt: now } });
     });
+    await this.redis.client.del(failKey(stored.user.email)).catch(() => undefined); // the owner can log in right away
     await this.audit.log({ ...ctx, userId: stored.userId }, { action: 'user.password_reset', entityType: 'user', entityId: stored.userId });
   }
 }

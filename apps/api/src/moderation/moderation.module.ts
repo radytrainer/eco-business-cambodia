@@ -2,7 +2,7 @@ import { Controller, ConflictException, Delete, Get, HttpCode, Injectable, Modul
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
 import { PERMISSIONS } from '@eco/shared-types';
-import { adminBusinessQuerySchema, businessUpsertSchema, paginationQuerySchema, reportQuerySchema, reportUpdateSchema, reviewDecisionSchema, verifySchema, z } from '@eco/validation';
+import { adminBusinessQuerySchema, businessLocationSchema, businessUpsertSchema, paginationQuerySchema, reportQuerySchema, reportUpdateSchema, reviewDecisionSchema, verifySchema, z } from '@eco/validation';
 import { CurrentUser, ReqCtx, RequirePermissions } from '../common/decorators';
 import { ApiZodBody, ApiZodQuery, ZBody, ZQuery } from '../common/pipes/zod.pipe';
 import { paged } from '../common/interceptors/envelope.interceptor';
@@ -16,6 +16,8 @@ import { BusinessesModule } from '../businesses/businesses.module';
 import { cardInclude, toCard } from '../businesses/business.mapper';
 
 type Decision = z.output<typeof reviewDecisionSchema>;
+/** Written by the old-site importer on listings placed at their province centre. */
+const NEEDS_PIN_NOTE = 'Location approximate';
 
 @Injectable()
 export class ModerationService {
@@ -70,6 +72,56 @@ export class ModerationService {
     await this.businesses.invalidateCaches();
     if (b.ownerId)
       await this.notifications.notify(b.ownerId, approve ? 'business.approved' : 'business.rejected', approve ? 'Your business is now live' : 'Your business submission needs changes', d.note ?? undefined, { businessId: id, slug: b.slug });
+    return { ok: true };
+  }
+
+  /**
+   * Imported listings the old site had no exact location for: placed at their province centre and kept
+   * out of the directory (SUBMITTED) until someone sets the pin. Marked by their migration record.
+   * Listings a moderator published anyway stay in the list until their pin is set.
+   */
+  async needsPin() {
+    const records = await this.prisma.migrationRecord.findMany({
+      where: { entityType: 'business', entityId: { not: null }, notes: { contains: NEEDS_PIN_NOTE } },
+      select: { entityId: true, sourceTable: true, sourceId: true },
+    });
+    const source = new Map(records.map((r) => [r.entityId!, r]));
+    const rows = await this.prisma.business.findMany({
+      where: { id: { in: [...source.keys()] }, deletedAt: null, status: { in: ['SUBMITTED', 'PUBLISHED'] } },
+      select: {
+        id: true, slug: true, status: true, latitude: true, longitude: true, phone: true, website: true, facebook: true, createdAt: true,
+        province: { select: { nameEn: true, slug: true } },
+        primaryCategory: { select: { nameEn: true } },
+        translations: { where: { locale: 'en' }, select: { name: true, address: true } },
+      },
+      orderBy: [{ province: { nameEn: 'asc' } }, { slug: 'asc' }],
+    });
+    return rows.map((b) => ({
+      id: b.id, slug: b.slug, status: b.status, name: b.translations[0]?.name ?? b.slug, address: b.translations[0]?.address ?? null,
+      category: b.primaryCategory.nameEn, province: b.province,
+      latitude: Number(b.latitude), longitude: Number(b.longitude),
+      phone: b.phone, website: b.website, facebook: b.facebook,
+      sourceTable: source.get(b.id)!.sourceTable, sourceId: source.get(b.id)!.sourceId,
+    }));
+  }
+
+  /** Sets the exact pin; with `publish`, a listing waiting for review goes live at the same time. */
+  async setLocation(id: string, l: z.output<typeof businessLocationSchema>, ctx: RequestContext) {
+    const b = await this.prisma.business.findFirst({ where: { id, deletedAt: null } });
+    if (!b) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Business not found' });
+    if (l.publish && b.status !== 'SUBMITTED') throw new ConflictException({ code: 'INVALID_STATE', message: 'Only listings waiting for review can be published here' });
+    const today = new Date().toISOString().slice(0, 10);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.business.update({ where: { id }, data: { latitude: l.latitude, longitude: l.longitude } });
+      // The listing leaves the "needs a pin" list; the note keeps the history.
+      const recs = await tx.migrationRecord.findMany({ where: { entityId: id, notes: { contains: NEEDS_PIN_NOTE } } });
+      for (const r of recs) {
+        await tx.migrationRecord.update({ where: { id: r.id }, data: { notes: `${r.notes!.replace(NEEDS_PIN_NOTE, 'Location was approximate')} Exact pin set by an administrator on ${today}.`.slice(0, 1000) } });
+      }
+      await this.audit.log(ctx, { action: 'business.location', entityType: 'business', entityId: id, before: { latitude: Number(b.latitude), longitude: Number(b.longitude) }, after: { latitude: l.latitude, longitude: l.longitude } }, tx);
+    });
+    if (l.publish) return this.review(id, { decision: 'APPROVE', note: undefined }, ctx);
+    await this.businesses.invalidateCaches();
     return { ok: true };
   }
 
@@ -202,6 +254,19 @@ export class ModerationController {
   @ApiZodQuery(adminBusinessQuerySchema)
   list(@ZQuery(adminBusinessQuerySchema) q: z.output<typeof adminBusinessQuerySchema>) {
     return this.svc.listBusinesses(q);
+  }
+
+  @RequirePermissions(PERMISSIONS.BUSINESS_REVIEW)
+  @Get('businesses/needs-pin')
+  needsPin() {
+    return this.svc.needsPin();
+  }
+
+  @RequirePermissions(PERMISSIONS.BUSINESS_REVIEW)
+  @Patch('businesses/:id/location')
+  @ApiZodBody(businessLocationSchema)
+  setLocation(@Param('id', ParseUUIDPipe) id: string, @ZBody(businessLocationSchema) l: z.output<typeof businessLocationSchema>, @ReqCtx() ctx: RequestContext) {
+    return this.svc.setLocation(id, l, ctx);
   }
 
   @RequirePermissions(PERMISSIONS.BUSINESS_REVIEW)

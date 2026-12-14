@@ -6,7 +6,32 @@ const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
 const apiUrl = new URL(process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1');
 
+const isDev = process.env.NODE_ENV !== 'production';
+
+/**
+ * Content-Security-Policy. Scripts only from this site (Next.js needs inline bootstrap scripts, and eval for
+ * fast refresh in development); no plugins; the site cannot be framed by others. Images may come from any
+ * HTTPS host (imported articles link to images elsewhere); videos from YouTube and Vimeo; API calls to the API.
+ */
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+  "style-src 'self' 'unsafe-inline'",
+  `img-src 'self' data: blob: https:${isDev ? ' http:' : ''}`,
+  "font-src 'self' data:",
+  `connect-src 'self' ${apiUrl.origin}${isDev ? ' ws: http://localhost:*' : ''}`,
+  'frame-src https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com',
+  "media-src 'self' https:",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+  ...(isDev ? [] : ['upgrade-insecure-requests']),
+].join('; ');
+
 const securityHeaders = [
+  { key: 'Content-Security-Policy', value: csp },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'X-Frame-Options', value: 'SAMEORIGIN' },

@@ -36,17 +36,17 @@ export async function EcoActionsSection({ actions, locale, verified }: { actions
                   <>
                     <span className={cn('relative grid size-12 place-items-center rounded-2xl', n ? 'bg-white' : 'border-[1.5px] border-dashed border-white/30')}>
                       <Icon className="size-6" style={{ color: n ? ECO_GROUP_COLOR[g] : 'rgba(255,255,255,0.45)' }} aria-hidden />
-                      {n > 0 && <span className="absolute -top-2 -right-2.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-brand-900 bg-amber-500 px-1 text-[11px] font-bold">{n}</span>}
+                      {n > 0 && <span aria-hidden className="absolute -top-2 -right-2.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-brand-900 bg-amber-500 px-1 text-[11px] font-bold">{n}</span>}
                     </span>
-                    <span className={cn('text-center text-xs leading-tight font-medium', !n && 'text-white/50')}>{t(`group.${g}`)}</span>
+                    <span className={cn('text-center text-xs leading-tight font-medium', !n && 'text-white/70')}>{t(`group.${g}`)}<span className="sr-only">{n ? ` (${n})` : ` (${t('notListed')})`}</span></span>
                   </>
                 );
                 return (
                   <li key={g}>
                     {n ? (
-                      <a href={`#eco-${g}`} className="flex flex-col items-center gap-2 rounded-lg p-1 text-white no-underline outline-none hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-white" aria-label={`${t(`group.${g}`)}: ${n}`}>{tile}</a>
+                      <a href={`#eco-${g}`} className="flex flex-col items-center gap-2 rounded-lg p-1 text-white no-underline outline-none hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-white">{tile}</a>
                     ) : (
-                      <div className="flex flex-col items-center gap-2 p-1" aria-label={`${t(`group.${g}`)}: ${t('notListed')}`}>{tile}</div>
+                      <div className="flex flex-col items-center gap-2 p-1">{tile}</div>
                     )}
                   </li>
                 );

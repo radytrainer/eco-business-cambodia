@@ -1,7 +1,7 @@
 'use client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as DM from '@radix-ui/react-dropdown-menu';
-import { Archive, BadgeCheck, BadgeX, Check, ExternalLink, MoreHorizontal, Pencil, Star, StarOff, X } from 'lucide-react';
+import { Archive, BadgeCheck, BadgeX, Check, ClipboardCheck, ExternalLink, Eye, MoreHorizontal, Pencil, Star, StarOff, X } from 'lucide-react';
 import { useLocale } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import * as React from 'react';
@@ -18,6 +18,7 @@ import { Field, Select, Textarea } from '@/components/ui/form';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { cn, formatDate } from '@/lib/utils';
 import { AdminHeader, ListPager, SearchInput, usePagedList } from './admin-shell';
+import { BusinessReviewSheet } from './business-review';
 
 type Kind = 'approve' | 'reject' | 'verify' | 'unverify' | 'feature' | 'unfeature' | 'archive';
 const DONE: Record<Kind, string> = { approve: 'approved and published', reject: 'sent back to the owner', verify: 'marked as verified', unverify: 'no longer verified', feature: 'featured on the home page', unfeature: 'removed from featured', archive: 'archived' };
@@ -34,6 +35,7 @@ export function AdminBusinesses() {
   const [sort, setSort] = React.useState('-createdAt');
   const list = usePagedList<AdminBusiness>('businesses', '/admin/businesses', { status: status || undefined, q: q || undefined, sort });
   const [rejecting, setRejecting] = React.useState<AdminBusiness | null>(null);
+  const [reviewing, setReviewing] = React.useState<AdminBusiness | null>(null);
 
   const act = useMutation({
     mutationFn: async ({ kind, b, note }: { kind: 'approve' | 'reject' | 'verify' | 'unverify' | 'feature' | 'unfeature' | 'archive'; b: AdminBusiness; note?: string }) => {
@@ -66,13 +68,13 @@ export function AdminBusinesses() {
       </div>
       {list.isLoading ? <Skeleton className="h-96" /> : list.isError ? <Alert tone="danger">{(list.error as Error).message}</Alert> : !list.data?.items.length ? <EmptyState title="No businesses match these filters" /> : (
         <Table>
-          <THead><TR><TH>Business</TH><TH>Status</TH><TH>Owner</TH><TH>Updated</TH><TH className="w-16 text-right"><span className="sr-only">Actions</span></TH></TR></THead>
+          <THead><TR><TH>Business</TH><TH>Status</TH><TH>Owner</TH><TH>Updated</TH><TH className="w-44 text-right"><span className="sr-only">Actions</span></TH></TR></THead>
           <TBody>
             {list.data.items.map((b) => (
               <TR key={b.id}>
                 <TD>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {b.status === 'PUBLISHED' ? <Link href={`/business/${b.slug}`} className="font-medium">{b.name}</Link> : <span className="font-medium">{b.name}</span>}
+                    <button type="button" onClick={() => setReviewing(b)} className="text-left font-medium hover:text-brand-700 hover:underline">{b.name}</button>
                     {b.isVerified && <BadgeCheck className="size-4 text-brand-600" aria-label="Verified" />}
                     {b.isFeatured && <Star className="size-4 text-amber-500" aria-label="Featured" />}
                     {b.isDemo && <Badge>demo</Badge>}
@@ -82,12 +84,14 @@ export function AdminBusinesses() {
                 <TD><StatusBadge status={b.status} /></TD>
                 <TD className="text-sm">{b.owner ? <span title={b.owner.email}>{b.owner.name}</span> : <span className="text-ink-muted">—</span>}</TD>
                 <TD className="text-sm whitespace-nowrap text-ink-muted">{formatDate(b.updatedAt, locale)}</TD>
-                <TD className="text-right">
+                <TD className="text-right whitespace-nowrap">
+                  {b.status === 'SUBMITTED' && <Button size="sm" className="mr-1 align-middle" onClick={() => setReviewing(b)}><ClipboardCheck />Review</Button>}
                   <RowMenu
                     b={b}
                     can={can}
                     onAct={(kind) => act.mutate({ kind, b })}
                     onReject={() => setRejecting(b)}
+                    onReview={() => setReviewing(b)}
                     onArchive={() => { if (window.confirm(`Archive “${b.name}”? It will be hidden from the public site.`)) act.mutate({ kind: 'archive', b }); }}
                   />
                 </TD>
@@ -97,6 +101,7 @@ export function AdminBusinesses() {
         </Table>
       )}
       <ListPager meta={list.data?.meta} onPage={list.setPage} />
+      <BusinessReviewSheet target={reviewing} onClose={() => setReviewing(null)} />
       <RejectDialog target={rejecting} onClose={() => setRejecting(null)} onReject={(note) => rejecting && act.mutate({ kind: 'reject', b: rejecting, note })} pending={act.isPending} />
     </>
   );
@@ -117,7 +122,7 @@ export function RejectDialog({ target, onClose, onReject, pending, title = 'Reje
 }
 
 /** All row actions behind one "⋯" button; only the ones that apply to this listing and role are shown. */
-function RowMenu({ b, can, onAct, onReject, onArchive }: { b: AdminBusiness; can: (p: (typeof PERMISSIONS)[keyof typeof PERMISSIONS]) => boolean; onAct: (k: Kind) => void; onReject: () => void; onArchive: () => void }) {
+function RowMenu({ b, can, onAct, onReject, onReview, onArchive }: { b: AdminBusiness; can: (p: (typeof PERMISSIONS)[keyof typeof PERMISSIONS]) => boolean; onAct: (k: Kind) => void; onReject: () => void; onReview: () => void; onArchive: () => void }) {
   const item = 'flex cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-sm text-ink outline-none data-[highlighted]:bg-sand-100 [&_svg]:size-4 [&_svg]:text-ink-muted';
   const review = b.status === 'SUBMITTED';
   const live = b.status === 'PUBLISHED';
@@ -132,11 +137,11 @@ function RowMenu({ b, can, onAct, onReject, onArchive }: { b: AdminBusiness; can
         className={cn('relative inline-flex size-9 items-center justify-center rounded-lg border border-transparent text-ink-muted outline-none hover:border-line hover:bg-sand-50 hover:text-ink focus-visible:ring-2 focus-visible:ring-brand-500 data-[state=open]:border-line data-[state=open]:bg-sand-100 data-[state=open]:text-ink')}
       >
         <MoreHorizontal className="size-5" />
-        {review && <span className="absolute top-1 right-1 size-2 rounded-full bg-warning ring-2 ring-white" aria-hidden />}
       </DM.Trigger>
       <DM.Portal>
         <DM.Content align="end" sideOffset={6} className="z-[1100] min-w-56 rounded-xl border border-line bg-white p-1.5 shadow-pop">
           <DM.Label className="truncate px-3 pt-1 pb-2 text-xs font-medium text-ink-muted">{b.name}</DM.Label>
+          <DM.Item className={item} onSelect={onReview}><Eye />{review ? 'Review details…' : 'View details'}</DM.Item>
           {review && (
             <>
               <DM.Item className={cn(item, 'font-medium text-brand-800 [&_svg]:text-brand-700')} onSelect={() => onAct('approve')}><Check />Approve & publish</DM.Item>

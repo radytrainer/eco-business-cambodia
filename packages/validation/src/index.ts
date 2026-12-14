@@ -280,6 +280,15 @@ export const adminBusinessQuerySchema = paginationQuerySchema.extend({
   sort: z.string().regex(/^-?(createdAt|updatedAt|slug)$/).default('-createdAt'),
 });
 
+/** Admin: set the exact map pin of a listing (e.g. an imported one placed at its province centre). */
+export const businessLocationSchema = z.object({
+  latitude: z.number().min(9.5).max(14.8), // Cambodia bounds (approx.), same as the listing form
+  longitude: z.number().min(102.3).max(107.7),
+  /** Also publish it (only for listings waiting for review). */
+  publish: z.boolean().default(false),
+});
+export type BusinessLocationInput = z.input<typeof businessLocationSchema>;
+
 export const reviewDecisionSchema = z.object({
   decision: z.enum(['APPROVE', 'REJECT']),
   note: optionalText(1000),
