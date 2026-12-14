@@ -1,8 +1,13 @@
 import type { ExpoConfig } from 'expo/config';
 
 // Only public values belong here: everything in the app config ships inside the app binary.
+// The project on expo.dev (EAS builds, push notifications). Both values are public.
+const EXPO_OWNER = 'radypltv';
+const EAS_PROJECT_ID = '4ca120bf-e64e-47ba-93aa-8a511ca30ad8';
+
 const config: ExpoConfig = {
   name: 'Eco Business Cambodia',
+  owner: EXPO_OWNER,
   slug: 'eco-business-cambodia',
   scheme: 'ecobusiness',
   version: '0.1.0',
@@ -47,7 +52,7 @@ const config: ExpoConfig = {
   ],
   experiments: { typedRoutes: false },
   extra: {
-    eas: { projectId: process.env.EAS_PROJECT_ID },
+    eas: { projectId: process.env.EAS_PROJECT_ID ?? EAS_PROJECT_ID },
   },
 };
 
