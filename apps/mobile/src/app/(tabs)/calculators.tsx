@@ -128,8 +128,9 @@ const shadow = { shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 10, sha
 const s = StyleSheet.create({
   block: { paddingHorizontal: 16, marginTop: 24 },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 21 },
-  tabRow: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12, gap: 10 },
-  tab: { width: 116, alignItems: 'center', gap: 8, paddingTop: 14, paddingBottom: 12, paddingHorizontal: 8, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, ...shadow },
+  // With only a few calculators the cards share the full width; with more they keep 116 and scroll.
+  tabRow: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12, gap: 10 },
+  tab: { flexGrow: 1, flexBasis: 116, alignItems: 'center', gap: 8, paddingTop: 14, paddingBottom: 12, paddingHorizontal: 8, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, ...shadow },
   tabOn: { borderColor: colors.brand, borderWidth: 2.5, paddingTop: 12.5, paddingBottom: 10.5, paddingHorizontal: 6.5 },
   tile: { width: 54, height: 54, borderRadius: 16, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   bubble: { position: 'absolute', borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.5)' },

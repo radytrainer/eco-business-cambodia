@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { CALCULATORS, normalizeInputs, runCalculator } from './index';
+import { CALCULATORS, RETIRED_CALCULATORS, normalizeInputs, runCalculator, runDefinition } from './index';
+
+const retired = (slug: string) => RETIRED_CALCULATORS.find((d) => d.slug === slug)!;
 
 describe('calculators', () => {
   it('plastic bottles: 2/day fully replaced', () => {
-    const { result } = runCalculator('plastic-bottles', { bottlesPerDay: 2, switchPercent: 100 });
+    const { result } = runDefinition(retired('plastic-bottles'), { bottlesPerDay: 2, switchPercent: 100 });
     expect(result.itemsAvoidedPerYear).toBe(730);
     expect(result.wasteKgPerYear).toBeCloseTo(730 * 0.015, 2);
     expect(result.moneyUsdPerYear).toBeCloseTo(730 * 0.45, 2);
@@ -12,28 +14,33 @@ describe('calculators', () => {
   });
 
   it('uses overridden coefficients', () => {
-    const { result } = runCalculator('plastic-bags', { bagsPerWeek: 10, refusePercent: 100 }, { bagWeightKg: 0.01 });
+    const { result } = runDefinition(retired('plastic-bags'), { bagsPerWeek: 10, refusePercent: 100 }, { bagWeightKg: 0.01 });
     expect(result.wasteKgPerYear).toBeCloseTo(5.2, 2);
     expect(result.moneyUsdPerYear).toBeNull();
   });
 
   it('clamps inputs to declared range', () => {
-    const def = CALCULATORS.find((c) => c.slug === 'coffee-cups')!;
+    const def = retired('coffee-cups');
     expect(normalizeInputs(def, { cupsPerDay: 999, daysPerWeek: -3 })).toEqual({ cupsPerDay: 20, daysPerWeek: 1 });
   });
 
   it('never returns negative savings', () => {
-    const { result } = runCalculator('coffee-cups', { cupsPerDay: 0, daysPerWeek: 1 });
+    const { result } = runDefinition(retired('coffee-cups'), { cupsPerDay: 0, daysPerWeek: 1 });
     expect(result.moneyUsdPerYear).toBe(0);
   });
 
-  it('rejects unknown calculators', () => {
+  it('rejects unknown and retired calculators', () => {
     expect(() => runCalculator('nope', {})).toThrow();
+    expect(() => runCalculator('plastic-bottles', {})).toThrow();
+  });
+
+  it('shows only the coffee shop and hotel calculators, in that order', () => {
+    expect(CALCULATORS.map((d) => d.slug)).toEqual(['coffee-shop-cups', 'hotel-bottles']);
   });
 
   it('every calculator computes with defaults', () => {
-    for (const def of CALCULATORS) {
-      const { result } = runCalculator(def.slug, {});
+    for (const def of [...CALCULATORS, ...RETIRED_CALCULATORS]) {
+      const { result } = runDefinition(def, {});
       expect(result.wasteKgPerYear).toBeGreaterThanOrEqual(0);
     }
   });

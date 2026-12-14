@@ -1,19 +1,21 @@
 import { useQuery } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import * as React from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
 import { getCalculator } from '@eco/calculators';
 import { CalculatorPanel } from '@/components/calculator-panel';
 import { Hero, s as hs } from '@/components/home';
+import { Button } from '@/components/ui';
 import { api } from '@/lib/api';
 import { calculatorIcon } from '@/lib/calculators';
 import { useI18n } from '@/lib/i18n';
 import { colors } from '@/lib/theme';
 
-/** One calculator on its own screen (deep links such as /calculator/coffee-cups); the Calculators tab shows the same panel. */
+/** One calculator on its own screen (deep links such as /calculator/hotel-bottles); the Calculators tab shows the same panel. */
 export default function CalculatorScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const { t, locale } = useI18n();
+  const router = useRouter();
   const q = useQuery({ queryKey: ['calculator', slug, locale], queryFn: () => api.calculators.bySlug(slug!, locale), enabled: !!slug });
   const def = slug ? getCalculator(slug) : undefined;
 
@@ -22,7 +24,11 @@ export default function CalculatorScreen() {
       <View style={{ flex: 1, backgroundColor: colors.sand }}>
         <Stack.Screen options={{ headerShown: false }} />
         {q.isError || (slug && !def)
-          ? <Text style={{ marginTop: 120, textAlign: 'center', color: colors.muted }}>{t('error')}</Text>
+          // An unknown slug, e.g. an old link to a calculator that is no longer shown: point to the ones there are.
+          ? <View style={{ marginTop: 120, paddingHorizontal: 24, alignItems: 'center', gap: 16 }}>
+              <Text style={{ textAlign: 'center', color: colors.muted }}>{slug && !def ? t('calcUnavailable') : t('error')}</Text>
+              <Button title={t('calculators')} onPress={() => router.replace('/calculators')} />
+            </View>
           : <ActivityIndicator style={{ marginTop: 120 }} color={colors.brand} />}
       </View>
     );

@@ -404,16 +404,17 @@ export const coffeeShopCups: CalculatorDefinition = {
   },
 };
 
-/** Display order (the API applies it to the database at start-up): business calculators, then personal ones. */
-export const CALCULATORS: CalculatorDefinition[] = [
-  coffeeShopCups,
-  hotelBottles,
-  reusablePackaging,
-  plasticBottles,
-  coffeeCups,
-  plasticBags,
-  wasteReduction,
-];
+/**
+ * The calculators on the site, in display order (the API applies it to the database at start-up).
+ * Only the two from the original website are shown for now.
+ */
+export const CALCULATORS: CalculatorDefinition[] = [coffeeShopCups, hotelBottles];
+
+/**
+ * Not shown on the site or in the app (2026-12-14), but kept so they can come back: move one into
+ * CALCULATORS to show it again. Their database rows and past results are kept.
+ */
+export const RETIRED_CALCULATORS: CalculatorDefinition[] = [reusablePackaging, plasticBottles, coffeeCups, plasticBags, wasteReduction];
 
 /** Default methodology text (English) listing the coefficients; administrators can rewrite it. */
 export function defaultMethodologyEn(def: CalculatorDefinition): string {
@@ -436,6 +437,15 @@ export function runCalculator(
 ): { inputs: Record<string, number>; result: CalculationResult } {
   const def = getCalculator(slug);
   if (!def) throw new Error(`Unknown calculator: ${slug}`);
+  return runDefinition(def, rawInputs, coefficients);
+}
+
+/** Same as runCalculator, for a definition at hand (including retired ones). */
+export function runDefinition(
+  def: CalculatorDefinition,
+  rawInputs: Record<string, number>,
+  coefficients?: Record<string, number>,
+): { inputs: Record<string, number>; result: CalculationResult } {
   const inputs = normalizeInputs(def, rawInputs);
   const coeffs = { ...defaultCoefficients(def), ...(coefficients ?? {}) };
   return { inputs, result: def.compute(inputs, coeffs) };

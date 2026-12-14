@@ -96,8 +96,10 @@ export class CalculatorsController {
   @ApiBearerAuth()
   @RequirePermissions(PERMISSIONS.CALCULATOR_MANAGE)
   @Get('admin/calculators')
-  adminList() {
-    return this.prisma.calculator.findMany({ orderBy: { sortOrder: 'asc' }, include: { coefficientSets: { orderBy: { version: 'desc' } } } });
+  async adminList() {
+    const rows = await this.prisma.calculator.findMany({ orderBy: { sortOrder: 'asc' }, include: { coefficientSets: { orderBy: { version: 'desc' } } } });
+    // Retired calculators stay in the database (past results point to them) but are not managed here.
+    return rows.filter((r) => getCalculator(r.slug));
   }
 
   @ApiBearerAuth()

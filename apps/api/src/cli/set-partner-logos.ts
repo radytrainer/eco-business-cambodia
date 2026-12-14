@@ -3,7 +3,7 @@
  *   - Eco-Business Cambodia — the original owner. The existing locked attribution row keeps its name;
  *     only the placeholder logo is replaced by the real logo supplied by the project lead.
  *   - Impact Hub Phnom Penh — owner & operator (acquired the platform idea).
- *   - Passerelles Numériques — development partner.
+ *   - Passerelles Numériques Cambodia (PNC) — development partner (renamed from "Passerelles Numériques", 2026-12-14).
  * And, under "Proudly supported by" (kind SPONSOR, 2026-12-14): Only One Planet Cambodia,
  * Ministry of Economy and Finance, Khmer Enterprise.
  * Logos live in apps/web/public/attribution. Every change is written to the audit log.
@@ -18,7 +18,7 @@ const NOTE = 'Logo supplied by the project lead on 2026-12-13 for partner attrib
 
 const PARTNERS = [
   { name: 'Impact Hub Phnom Penh', logoUrl: '/attribution/impact-hub-phnom-penh.png', url: 'https://phnompenh.impacthub.net/', roleEn: 'Owner & operator', roleKm: 'ម្ចាស់ និងអ្នកដំណើរការ', sortOrder: 10 },
-  { name: 'Passerelles Numériques', logoUrl: '/attribution/passerelles-numeriques.png', url: 'https://www.passerellesnumeriques.org/', roleEn: 'Development partner', roleKm: 'ដៃគូអភិវឌ្ឍន៍', sortOrder: 20 },
+  { name: 'Passerelles Numériques Cambodia (PNC)', formerName: 'Passerelles Numériques', logoUrl: '/attribution/passerelles-numeriques.png', url: 'https://www.passerellesnumeriques.org/', roleEn: 'Development partner', roleKm: 'ដៃគូអភិវឌ្ឍន៍', sortOrder: 20 },
 ];
 
 // "Proudly supported by" (logos supplied by the project lead on 2026-12-14). Links can be added in Admin → Attribution.
@@ -42,8 +42,8 @@ async function main() {
     await tx.partner.update({ where: { id: owner.id }, data: ownerData });
     await audit(tx, 'partner.update', owner.id, { logoUrl: owner.logoUrl, roleEn: owner.roleEn }, ownerData);
 
-    for (const p of PARTNERS) {
-      const existing = await tx.partner.findFirst({ where: { name: p.name } });
+    for (const { formerName, ...p } of PARTNERS as ((typeof PARTNERS)[number] & { formerName?: string })[]) {
+      const existing = await tx.partner.findFirst({ where: { name: { in: [p.name, ...(formerName ? [formerName] : [])] } } });
       const data = { ...p, kind: 'PARTNER' as const, isActive: true, permissionStatus: 'LICENSED' as const, notes: NOTE };
       if (existing) {
         await tx.partner.update({ where: { id: existing.id }, data });
@@ -65,7 +65,7 @@ async function main() {
       }
     }
   });
-  console.log('Footer partners set: Eco-Business Cambodia (original platform), Impact Hub Phnom Penh, Passerelles Numériques; supported by Only One Planet Cambodia, Ministry of Economy and Finance, Khmer Enterprise.');
+  console.log('Footer partners set: Eco-Business Cambodia (original platform), Impact Hub Phnom Penh, Passerelles Numériques Cambodia (PNC); supported by Only One Planet Cambodia, Ministry of Economy and Finance, Khmer Enterprise.');
 }
 
 main().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => prisma.$disconnect());

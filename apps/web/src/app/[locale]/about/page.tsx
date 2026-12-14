@@ -5,6 +5,12 @@ import { serverApi, safe } from '@/lib/api-server';
 import { Link } from '@/i18n/navigation';
 import { cn, compactNumber } from '@/lib/utils';
 
+
+/** Square versions of partner logos for the About page cards (supplied by the project lead, 2026-12-14). */
+const SQUARE_LOGOS: Record<string, string> = {
+  '/attribution/impact-hub-phnom-penh.png': '/attribution/impact-hub-phnom-penh-square.png',
+  '/attribution/passerelles-numeriques.png': '/attribution/passerelles-numeriques-square.png',
+};
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: 'about' });
@@ -37,6 +43,8 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
   ];
   // The original owner's credit always comes first (Decision D3), then partners in admin order.
   const people = s ? [...s.attributionLogos, ...s.partners].filter((p) => p.logoUrl) : [];
+  // This section shows square logos; the footer keeps the wide ones stored in Admin → Attribution.
+  const squareLogo = (url: string) => SQUARE_LOGOS[url] ?? url;
 
   const steps = [
     { icon: ClipboardCheck, title: t('step1Title'), text: t('step1') },
@@ -114,18 +122,21 @@ export default async function AboutPage({ params }: { params: Promise<{ locale: 
             {people.length > 0 && (
               <div>
                 <h3 className="text-sm font-semibold tracking-wide text-ink-muted uppercase">{t('behindTitle')}</h3>
-                <ol className="relative mt-4 space-y-3 before:absolute before:top-6 before:bottom-6 before:left-12 before:w-px before:bg-line">
+                {/* One card per organisation, joined by a thin line: square logo, role, name, link to its website. */}
+                <ol className="relative mt-4 space-y-3 before:absolute before:top-10 before:bottom-10 before:left-[2.75rem] before:w-px before:bg-line sm:before:left-[3.75rem]">
                   {people.map((p, i) => {
                     const role = locale === 'km' ? p.roleKm ?? p.roleEn : p.roleEn;
                     return (
-                      <li key={p.id} className="relative flex items-center gap-4 rounded-2xl border border-line bg-white p-3 pr-4">
-                        <span className="relative grid h-16 w-[4.5rem] shrink-0 place-items-center rounded-xl bg-white ring-1 ring-line">
+                      <li key={p.id} className={cn('relative flex items-center gap-3 rounded-2xl border bg-white p-3 pr-3 shadow-sm sm:gap-4 sm:pr-4 transition hover:shadow-md', i === 0 ? 'border-brand-200' : 'border-line')}>
+                        <span className="relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl bg-white p-1 ring-1 ring-line sm:size-24 sm:p-1.5">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={p.logoUrl} alt="" className="max-h-12 max-w-[3.75rem] object-contain" loading="lazy" />
+                          <img src={squareLogo(p.logoUrl!)} alt="" className="size-full rounded-xl object-contain" loading="lazy" />
                         </span>
                         <div className="min-w-0 flex-1">
-                          {role && <p className={cn('text-xs font-semibold tracking-wide uppercase', i === 0 ? 'text-brand-700' : 'text-ink-muted')}>{role}</p>}
-                          <p className="mt-0.5 font-semibold text-ink">{p.name}</p>
+                          {role && (
+                            <p className={cn('inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide whitespace-nowrap uppercase sm:px-2.5 sm:text-[11px]', i === 0 ? 'bg-brand-50 text-brand-700' : 'bg-sand-50 text-ink-muted ring-1 ring-line')}>{role}</p>
+                          )}
+                          <p className="mt-1.5 text-[15px] leading-snug font-semibold text-ink sm:text-lg">{p.name}</p>
                         </div>
                         {p.url && (
                           <a href={p.url} target="_blank" rel="noopener noreferrer" aria-label={`${p.name} – ${t('visitSite')}`} className="grid size-9 shrink-0 place-items-center rounded-full border border-line text-ink-muted transition hover:border-brand-300 hover:text-brand-700">

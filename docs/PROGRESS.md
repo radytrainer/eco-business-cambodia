@@ -196,3 +196,7 @@ The old website listed each business's "Eco-actions". They are now a first-class
 - Layout like the original: "About your hotel/shop" → "About reusables" → savings, every price editable, the original disclaimer (EN/KM); our plastic-kg and CO₂ estimates are shown alongside. Web (`business-calculator.tsx`) and mobile (`calculator-panel.tsx`) render any calculator that declares `sections`.
 - Calculator names, descriptions and display order (Coffee Shop Cup, Hotel Water Bottle, Reusable Packaging Savings, then the personal calculators) live in the calculator definitions. At start-up the API adds missing calculators (coefficient version 1) and applies the order, so a deploy needs no seed step; nothing else about existing calculators is changed.
 - Tests: calculator package 11/11 (both owner test cases and the old-site defaults), API unit 27/27.
+
+### Only the old website's two calculators are shown (2026-12-14)
+
+The site and the app now show only **Coffee Shop** and **Hotel**. The five others (Reusable Packaging, Plastic Bottles, Coffee Cups, Plastic Bags, Waste Reduction) are moved to `RETIRED_CALCULATORS` in `packages/calculators`. Their formulas and tests are kept, and so are their database rows and past results; their pages return "not found" and they are hidden from the admin Calculators screen. To show one again, move it back into `CALCULATORS`.

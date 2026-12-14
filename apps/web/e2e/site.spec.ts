@@ -39,7 +39,7 @@ test('business detail has contact actions and structured data', async ({ page, r
 });
 
 test('calculator updates results when inputs change', async ({ page }) => {
-  await page.goto('/en/calculators/plastic-bottles');
+  await page.goto('/en/calculators/hotel-bottles');
   const slider = page.locator('input[type="range"]').first();
   await expect(slider).toBeVisible();
   const before = await page.locator('main').innerText();
