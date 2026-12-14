@@ -1,0 +1,78 @@
+# Local development + reference production topology.
+# Dev:  docker compose up -d postgres redis   (then run api/web with pnpm dev)
+# Full: docker compose --profile app up --build
+name: eco-business
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.5-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-eco}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-eco_business}
+    ports: ["5433:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-eco} -d ${POSTGRES_DB:-eco_business}"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # noeviction: BullMQ queues live here too; all cache keys carry a TTL
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports: ["6380:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  api:
+    profiles: [app]
+    build: { context: ., dockerfile: infrastructure/docker/api.Dockerfile }
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-eco}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-eco_business}?schema=public
+      REDIS_URL: redis://redis:6379
+      NODE_ENV: production
+      RUN_MIGRATIONS: "true"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    volumes: [uploads:/app/apps/api/uploads]
+
+  worker:
+    profiles: [app]
+    build: { context: ., dockerfile: infrastructure/docker/api.Dockerfile }
+    command: ["node", "dist/worker.js"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-eco}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-eco_business}?schema=public
+      REDIS_URL: redis://redis:6379
+      NODE_ENV: production
+    depends_on: [api]
+
+  web:
+    profiles: [app]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${PUBLIC_SITE_ORIGIN:-http://localhost:8080}/api/v1
+        NEXT_PUBLIC_SITE_URL: ${PUBLIC_SITE_ORIGIN:-http://localhost:8080}
+    environment:
+      API_INTERNAL_URL: http://api:4000/api/v1
+    depends_on: [api]
+
+  nginx:
+    profiles: [app]
+    image: nginx:1.27-alpine
+    ports: ["8080:80"]
+    volumes: ["./infrastructure/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro"]
+    depends_on: [web, api]
+
+volumes:
+  pgdata:
+  uploads:

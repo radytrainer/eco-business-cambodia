@@ -1,0 +1,23 @@
+{
+  "sourceId": "Record ID",
+  "nameEn": "Business Name",
+  "nameKm": "Business Name (Khmer)",
+  "descriptionEn": "Description",
+  "descriptionKm": "Description (Khmer)",
+  "addressEn": "Address",
+  "category": "Category",
+  "extraCategories": "Other Categories",
+  "province": "Province",
+  "district": "District",
+  "latitude": "Latitude",
+  "longitude": "Longitude",
+  "phone": "Phone",
+  "email": "Email",
+  "website": "Website",
+  "facebook": "Facebook",
+  "telegram": "Telegram",
+  "hours": "Opening Hours",
+  "originalAuthor": "Submitted By",
+  "license": "Licence",
+  "permissionStatus": "Permission"
+}

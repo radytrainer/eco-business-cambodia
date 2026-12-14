@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="48" viewBox="0 0 220 48" role="img" aria-label="Eco-business (original platform) — placeholder logo">
+  <!-- PLACEHOLDER: replace with the original owner's logo file once supplied (see docs/copyright). -->
+  <rect x="0.5" y="0.5" width="219" height="47" rx="8" fill="#ffffff" stroke="#c9d8cd"/>
+  <circle cx="24" cy="24" r="12" fill="#2f7d4f"/>
+  <path d="M18 26c4-9 10-10 13-10-1 7-5 12-12 12" fill="#ffffff"/>
+  <text x="44" y="22" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#1f3d2b">Eco-business</text>
+  <text x="44" y="37" font-family="Arial, sans-serif" font-size="10" fill="#4b5f52">Original platform · Cambodia</text>
+</svg>

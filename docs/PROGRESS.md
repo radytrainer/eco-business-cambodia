@@ -1,0 +1,160 @@
+# Progress Report
+
+## Phase 1: Discovery and requirements (2026-12-11)
+
+**Status:** Complete, waiting for review and approval. As the readme requires, no code has been written yet.
+
+### Completed
+- Analysed the existing site: 26 pages, navigation, taxonomy, technology (Softr + Airtable), attribution, and quality issues. See [requirements/01-existing-site-analysis.md](requirements/01-existing-site-analysis.md).
+- Requirements and feature specification: functional requirements with IDs and priorities, non-functional requirements, permission matrix, proposed data-model changes, success criteria. See [requirements/02-requirements-and-feature-spec.md](requirements/02-requirements-and-feature-spec.md).
+- IP and content migration checklist. See [copyright/ip-and-content-migration-checklist.md](copyright/ip-and-content-migration-checklist.md).
+
+### Outstanding issues and blockers
+1. The listing data lives in Airtable and is not in the public HTML. Counts and field mapping need an export from the owner.
+2. Which rights were transferred (brand, content, photos, partner logos) is not confirmed.
+3. A Google Maps API key is exposed on the old site. The seller should rotate or restrict it.
+4. Ten open questions for the owner are listed in §11 of the specification.
+
+### Next: Phase 2, System architecture
+- Architecture diagram (web, mobile, API, PostgreSQL with PostGIS, Redis/BullMQ, object storage, Cloudflare)
+- Database ERD, Prisma schema draft, index plan
+- OpenAPI outline for `/api/v1/*`
+- Security architecture (authentication flow, token rotation, RBAC model, upload pipeline)
+- Monorepo layout (pnpm workspaces + Turborepo) and infrastructure/CI plan
+
+Phase 3 (UI/UX design system and wireframes) follows. Coding starts at Phase 4, once Phases 1–3 are approved.
+
+---
+
+## Decisions received (2026-12-11)
+D1: extra categories approved. D2: build now with **demo data**, real data later. D3: keep the original owner's logo and copyright in the footer as a **list of attribution logos**, with more to come. D4: deploy on **AWS**. See §10a of the specification.
+
+## Phases 2–6: Architecture, build, tests, deployment (2026-12-12)
+
+**Status:** Feature-complete MVP running locally on demo data. Not yet deployed. Real data and a rights confirmation from the owner are still needed.
+
+### Completed
+| Area | Delivered |
+|---|---|
+| Architecture & data | [architecture.md](architecture/architecture.md), [ERD](database/erd.md), Prisma schema and SQL migration: PostGIS geography, trigram search, check constraints, append-only audit trigger |
+| API | NestJS `/api/v1`:<br>• auth (JWT, rotating refresh tokens with reuse detection, argon2id)<br>• RBAC with 23 permissions and ownership checks<br>• search, geo and map endpoints<br>• business lifecycle with moderation, change requests and claims<br>• reports, favourites<br>• media pipeline (type sniffing, WebP re-encoding, EXIF removal; local or S3)<br>• CMS with HTML sanitising and content-rights gating<br>• versioned calculators<br>• settings with a locked owner-attribution row<br>• admin overview, users and roles, audit log, CSV/XLSX export with formula-injection guard<br>• BullMQ worker (email via SES, Expo push)<br>• OpenAPI at `/api/docs`. See [API overview](api/overview.md). |
+| Web | Next.js 16, EN/KM:<br>• home (search-first hero with popular categories, numbers and newest listings; directory groups + category tiles; eco-actions explainer; recently added; map; business-owner band; guides), directory (header band with listing count, group tabs with real per-group counts, one results toolbar, cards with category/verified badges and logo) with URL-state filters, categories, map with clustering, calculators hub with the business calculator open on the page (type and see results without another click; personal calculators as compact cards), business detail (JSON-LD; identity card over the cover, sticky section links, an eco summary with the 9 areas lit or dimmed and one colour-coded card per area with a plain-language explanation, contact and hours with today and open-now), calculators<br>• learn, events, about (heritage and partners), contact<br>• login and register, account (favourites, notifications, profile, delete)<br>• **owner dashboard**: 7-step listing form (including eco-actions) with map pin picker, photo uploads, opening hours, 30-day stats chart, submit for review<br>• **admin**: overview charts, businesses, moderation queues, users/roles/permission matrix, articles and events, categories, calculator coefficients, attribution logos and settings, contact messages, audit log, exports<br>• sitemap, robots, generated OG image |
+| Mobile | Expo SDK 58: home screen with greeting, search, summary card (counts, Near me, Map), a 3 × 3 category grid, directory-group shortcuts and featured / recently added carousels; *All categories* list (grouped, searchable); a page per category (coloured header, search in category, Near me / Verified, featured, full list); full search with infinite list, filters and near-me; business page with cover, identity card, quick actions, an eco summary (number of practices, the 9 areas lit or dimmed, tap to jump) and one folding card per area with a plain-language explanation, then about, opening hours with open-now (Cambodia time), contact and photos; native map (expo-maps): round pins in the category colour with the white category icon, the same style as the website (PNG pins drawn by the API at /map-pins/{icon}.png, cached); full screen with floating search, colour-coded category filters, place count, locate-me and show-all-Cambodia buttons, and a preview card (view details, directions) when a pin is tapped; business detail (call, directions, save, share, report); tips (search, type tabs with counts, topics, featured + guides carousel + latest; tip page with cover, type/topic, watch-video button and attribution); calculators sharing the same formulas (hub: business calculator first as a featured card, personal calculators as a compact 2-column grid, how-it-works; calculator: inputs with units, live results card with 5-year total); notifications inbox (All/Unread, grouped Today/Yesterday/Earlier, an icon per type, tap to open the listing or the editor when changes are needed); account (profile header, counters, my businesses with review status, saved, settings, login/register with forgot-password, push, delete); add or edit a business from the phone in 5 steps (drafts and sent-back listings are saved and submitted; live listings send a change request; fields the phone form does not show are kept) (basics, location with GPS, contact, eco-actions, photos & review) using the same submission rules as the website and API. The refresh token is kept in secure storage. |
+| Infrastructure | Dockerfiles for api/worker and web (multi-stage, non-root, health checks); nginx reference proxy; docker compose; CI workflow (typecheck, unit, API e2e with Postgres/Redis services, builds, image builds); manual **AWS ECS Fargate deploy workflow** (OIDC, ECR, one-off migration task, rolling update). See [aws.md](deployment/aws.md). |
+| Docs | [Getting started](GETTING-STARTED.md), [testing](testing/testing.md), [user/owner guide](guides/user-guide.md), [admin guide](guides/admin-guide.md) |
+
+### Verification run
+- Calculators unit tests: 6 of 6 pass.
+- API unit tests (CSV injection, HTML sanitiser): 6 of 6 pass.
+- API e2e: 20 of 20 pass.
+- Web Playwright: 8 of 8 pass (search, language switch, JSON-LD, calculator, auth redirect, admin login, 403 for normal users).
+- Typecheck is clean for api, web and mobile.
+- `next build` succeeds. All public routes return 200 against the live API; unknown routes return 404.
+- Docker images build. Both containers run against Postgres/Redis, and migrations run on start.
+- Mobile Android bundle exports; `expo-doctor` passes 20 of 20 checks.
+
+### Outstanding issues
+1. **Real data:** waiting for the owner's Airtable export. An import script (`source = MIGRATION`, `migration_records`) still needs to be written against the real field mapping.
+2. **Rights confirmation:** which content, photos and logos were transferred. The real logos were supplied by the project lead on 2026-12-13 (`apps/web/public/attribution/`: Eco-Business Cambodia — original platform; Impact Hub Phnom Penh — owner & operator; Passerelles Numériques — development partner), set with `apps/api/src/cli/set-partner-logos.ts`. Written confirmation of logo use is still to be filed (checklist A3/C9).
+3. **Khmer translations** on web and mobile need a native-speaker review. District codes in the seed are placeholders.
+4. **Calculator coefficients** are illustrative and need sourced values before launch.
+5. **Not yet verified on devices:** the mobile map needs a development build plus a Google Maps Android key. Push needs an EAS project ID. The mobile app has been typechecked and bundled, but not yet run on a device.
+6. Admin UI text is English-only for now. The public site and mobile app are bilingual.
+7. The API image (about 1.3 GB) includes dev dependencies. Use `pnpm deploy --prod` later to shrink it.
+8. The old site's exposed Google Maps key should be rotated by the seller.
+
+### Next
+- Provision the AWS staging environment (VPC, RDS+PostGIS, ElastiCache, S3/CloudFront, ECS) and run the Deploy workflow.
+- Write the Airtable import script once the export arrives. Remove demo data (`--purge-demo`) and set `NEXT_PUBLIC_SHOW_DEMO_NOTICE=false`.
+- Mobile: run `eas init`, build a development client, test on Android and iOS devices, then prepare store listings.
+- Accessibility and Lighthouse pass. Khmer review. Load test the search and map endpoints.
+
+## Continued build: readme gaps closed (2026-12-12)
+
+### Completed
+- **Password reset:**
+  - API: `POST /auth/forgot-password` and `/auth/reset-password`, backed by a new `password_reset_tokens` table (migration `20261212100000_password_reset`).
+  - Only a SHA-256 hash of the token is stored. Each token works once and expires after 60 minutes. There is a limit of 3 requests per account per hour, plus an IP rate limit.
+  - The response is the same whether or not the account exists. A completed reset signs out every session and is written to the audit log.
+  - The email goes out as a direct job on the queue, so the link is never stored as an in-app notification. The worker also purges expired reset tokens.
+  - Web: `/forgot-password` and `/reset-password` pages in EN and KM, with `no-referrer` on the reset page and both pages excluded in robots.txt.
+- **Route aliases from the readme spec:** `GET /districts?province=` and `POST /reports`.
+- **Phase 7 legacy import:**
+  - `pnpm --filter @eco/api import:legacy`. It is a dry run unless you pass `--commit`, and it is idempotent through `migration_records`.
+  - Rows whose rights are not OWNED, TRANSFERRED or LICENSED are refused. Records keep their attribution and ownership metadata, and each import is audited.
+  - Imports land in the moderation queue by default.
+  - Includes a sample CSV with deliberately bad rows and a field mapping file. Guide: [database/legacy-import.md](database/legacy-import.md). The IP checklist now links to it.
+- **Mobile:**
+  - **Tips** tab: article list and detail, with source and licence attribution.
+  - **Add a business** screen: GPS, camera or library photos, and category/province/district pickers. It submits to moderation.
+
+### Verification run
+- API unit tests: 15 of 15 pass (adds CSV parser, hours parser and row mapping/validation).
+- API e2e: 24 of 24 pass (adds forgot/reset password, `/districts` and `/reports`).
+- Web Playwright: 9 of 9 pass (adds the forgot/reset pages). `next build` succeeds.
+- Typecheck is clean for api, web and mobile.
+- Legacy import against the sample file: 8 rows, 3 valid, 5 rejected with reasons, 1 imported with warnings. A second run skips the rows already imported.
+- **Mobile on the Pixel 8 emulator (Expo Go):**
+  - Working: Tips list and detail in KM and EN; the Add-a-business form; login; GPS filling the coordinates; camera capture adding a photo.
+  - The first submission failed with "Unsupported FormDataPart implementation". Expo's `fetch` needs a real Blob, so photos are now sent as `expo-file-system` `File` objects.
+  - The fixed flow was then checked against the API (photo upload, create, submit, ending in SUBMITTED with 1 image).
+  - **Not re-tested in the device UI:** the emulator ran out of memory before that could happen.
+
+### Outstanding issues (additions)
+- Re-test the photo upload on a real phone or a fresh emulator (the API side of the flow is verified).
+- Dev database now holds 2 sample imports (`sourceSystem = sample`, marked demo) and 1 "Mobile Flow Test (Demo)" submission from testing. All are removed by `--purge-demo` or a reseed.
+
+## Eco-actions, filter sidebar and calculator redesign (2026-12-13)
+The old website listed each business's "Eco-actions". They are now a first-class feature:
+- **Data:** `eco_actions` (24 seeded, in 5 groups: energy, water, plastic, waste & recycling, community & staff) and `business_eco_actions`. Migration `20261213090000_eco_actions`. Wording is generic (for example, the old site's "Cans/Cardboard given to Edjai" became "Cans and cardboard sent for recycling"). **Khmer labels need native-speaker review.**
+- **API:** `GET /eco-actions`, `ecoActions` on business detail, `ecoActions` search filter (must match all selected), `ecoActionIds` on create/update (published listings still go through change requests), admin CRUD under `taxonomy.manage`. Hidden eco-actions disappear from profiles and filters.
+- **Web:** grouped "Eco-actions" section on the business page; new step 3 "Eco-actions" in the owner form (7 steps now); "Eco-actions" section in the directory filters with removable chips; admin management on the Taxonomy page.
+- **Mobile:** grouped eco-actions on the business screen.
+- **Demo data:** demo businesses get a random set of eco-actions (dev only; removed with `--purge-demo`).
+- **Checks:** API unit 19/19, API e2e 27/27 (2 new eco-action tests), web Playwright 10/10, web and mobile type-checks clean, mobile i18n tests pass.
+- **Also this round:** directory filter sidebar regrouped into titled sections with active-filter chips; calculator list and detail pages redesigned.
+
+## Directory groups: Food & Drink, Accommodation, Eco-Businesses (2026-12-13)
+
+- `Category.group` (enum `CategoryGroup`, default `ECO_BUSINESS`). Migration `20261213120000_category_groups` sets the restaurants/cafés and accommodation categories.
+- API: `/businesses?group=<slug>`; categories expose `group`; admins change it with `PATCH /admin/categories/:id {group}`.
+- Web: an *Eco-Biz Directory* dropdown in the header (and in the mobile menu), group tabs on `/directory` (the heading, meta, canonical and map follow the group), a Category filter grouped by type, the home page categories in three group cards, group URLs in the sitemap, and a *Directory group* column in admin Taxonomy.
+- Fix: in Zod 4, `.partial()` still applies defaults, so PATCH requests reset fields they did not send. Hiding a category reset its icon, colour, order and group; editing an event set it back to DRAFT; editing a partner reset its order, visibility and permission status. PATCH endpoints now use `patchOf()` from `@eco/validation`.
+- Tests: API e2e 29/29 (group filter, partial update keeps fields); Playwright 11/11 (menu and group tabs).
+- Not done yet: the mobile app has no group chips on Explore.
+
+## Old-site content imported; Environmental Info section (2026-12-12)
+
+- Snapshot of eco-business-cambodia.com (Softr/Airtable public data, Google map layer, 1,264 images) in `data/legacy-snapshot/` (git-ignored), made by `scripts/legacy-harvest/`. Internal fields (contact names/emails, admin notes, form comments) are dropped.
+- New importer `pnpm --filter @eco/api import:old-site` (idempotent; unit tests in `src/cli/import-old-site.spec.ts`). See [old-site import](database/old-site-import.md).
+- Imported into the dev database: 298 businesses (57 waiting for an exact pin, status SUBMITTED), 64 new eco-actions, 494 articles, 107 videos, 100 infographics, 17 DIY guides, 52 eco-organisations, 1,191 images.
+- New content types `VIDEO` and `INFOGRAPHIC`, with `Article.mediaUrl` and `Article.language` (migration `20261213150000_media_content_types`).
+- Web: *Environmental Info* menu (Articles & publications, Videos, Infographics, DIY & guides, Eco-organisations), video player, full-size infographic with download, topic filters and search on Learn, YouTube thumbnails on cards. Admin article form has video link and language fields.
+- Business page: the name no longer sits on the cover photo, and logos fit their box. The demo banner now says only listings marked "(Demo)" are examples.
+- Tests: API unit 25/25, API e2e 29/29, Playwright 11/11.
+- To do: get written permission (checklist A7); set pins for the 57 SUBMITTED listings; Khmer names/descriptions for imported businesses (the old site had them only for some pitches).
+
+## Demo data removed (2026-12-12)
+
+- Dev database purged with `pnpm --filter @eco/api prisma:seed -- --purge-demo`: 81 demo businesses, 6 demo articles, 3 demo events and the 2 article categories only they used. The site now shows only the imported real content (241 published listings, 57 waiting for a map pin, 769 Environmental Info items).
+- The purge is remembered (setting `demo.purged`), so running the seed again no longer recreates demo content (`--with-demo` forces it).
+- The "demonstration data" banner is now off unless `NEXT_PUBLIC_SHOW_DEMO_NOTICE=true`.
+- Kept on purpose: the five `@demo.eco-business.local` login accounts (development only; never created when `NODE_ENV=production`), and the demo content in the separate e2e test database, which the API tests use as fixtures.
+
+## Learn, articles and events redesigned; location in the search bar (2026-12-12)
+
+- Learn list: landing view (featured article, section cards with counts, latest videos and infographics); type tabs with counts that follow the search/topic; empty types hidden; "results for" line with clear link; filtered pages are noindex.
+- Article page: breadcrumb, meta line, hero image with credit, source card, topic chips, share (Facebook, Telegram, copy link), sidebar, related items; repeated summary and internal licence notes are no longer shown. Articles now return `categorySlug`.
+- Events: new list page (next-up card, upcoming and past cards with date badges, call to action) and new event page `/events/[slug]` (add to Google Calendar or .ics, map link, share, Event structured data). New API endpoint `GET /events/:slug`. Three demo events (isDemo, "(Demo)") were added for preview; remove them with `--purge-demo`.
+- Directory: location moved from the sidebar to a "where" picker in the search bar (near me with distance, popular places, province/district).
+- Brand icons (Facebook, Instagram, YouTube, Telegram) on business pages and in the footer; Facebook button in the mobile app.
+- Fix: pages now revalidate every 60 s (`[locale]/layout.tsx`), so a page built while the API was unreachable no longer stays empty.
+- Mobile: image URLs from a local API are rewritten for devices (`mediaUrl`), demo notice removed, logos fit their box, "Near me" handles unavailable location, Metro ignores build/data folders (`apps/mobile/metro.config.js`).
+
+## Add-a-business form redesigned (2026-12-12)
+
+- Five steps instead of seven (Basics, Location & contact, Opening hours, Eco-actions & services, Photos & submit), with a stepper that shows done/error state, a progress bar, inline errors, a checklist and a direct **Submit for review** button (owners no longer save first and submit separately).
+- Opening hours are entered as groups of days with the same hours (presets Mon–Fri, Mon–Sat, Every day, Weekend; open 24 hours; "No fixed hours"), with a live summary.
+- Required before submitting (shared rule `submissionIssues` in `@eco/validation`, enforced by `POST /businesses/:id/submit` with `422 INCOMPLETE_LISTING`): description ≥ 40 characters, address, at least one contact method, at least one eco-action. Drafts still only need name, category, province and map pin.
+- Tests: API e2e 30/30 (new: incomplete draft is refused with the missing items), Playwright 11/11.
+

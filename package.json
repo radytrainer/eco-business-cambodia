@@ -1,0 +1,23 @@
+{
+  "name": "eco-business-platform",
+  "private": true,
+  "packageManager": "pnpm@11.7.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev --parallel --filter=@eco/api --filter=@eco/web",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:up": "docker compose up -d postgres redis",
+    "db:migrate": "pnpm --filter @eco/api prisma:migrate",
+    "db:seed": "pnpm --filter @eco/api prisma:seed",
+    "db:reset": "pnpm --filter @eco/api prisma:reset"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.14",
+    "typescript": "~5.9.3",
+    "tsup": "^8.5.0",
+    "prettier": "^3.6.2"
+  }
+}

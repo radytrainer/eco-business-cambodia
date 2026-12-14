@@ -1,0 +1,9 @@
+Record ID,Business Name,Business Name (Khmer),Description,Description (Khmer),Address,Category,Other Categories,Province,District,Latitude,Longitude,Phone,Email,Website,Facebook,Telegram,Opening Hours,Submitted By,Licence,Permission
+rec001,Sample Riverside Refill (DEMO),ហាងចាក់បំពេញ គំរូ,"Fictional sample record for testing the importer. Refill shampoo, soap and detergent.",,"#12, Sample Street",Water Refill Stations,"Reusable Products, Eco-friendly Products",Phnom Penh,Doun Penh,11.5715,104.9282,+855 12 000 001,refill@example.com,example.com/refill,,,"Mon-Fri 08:00-18:00; Sat 08:00-12:00; Sun closed",Legacy volunteer (sample),Data transfer agreement SAMPLE-2026,TRANSFERRED
+rec002,Sample Phone Fix (DEMO),,Fictional sample repair shop.,,,Repair Shops,,Siem Reap,Siem Reap City,13.3622,103.8597,+855 12 000 002,,,https://facebook.com/example,,Mon-Sun 9:00-20:00,,Data transfer agreement SAMPLE-2026,TRANSFERRED
+rec003,Sample Outside Cambodia (DEMO),,Coordinates are deliberately wrong.,,,Recyclers,,Phnom Penh,,13.7563,100.5018,,,,,,,,Data transfer agreement SAMPLE-2026,TRANSFERRED
+rec004,Sample Unknown Rights (DEMO),,Permission not yet cleared - must be refused.,,,Recyclers,,Kampot,Kampot City,10.6104,104.1815,,,,,,,,,PERMISSION_NEEDED
+rec005,Sample Bad Category (DEMO),,Category name does not exist.,,,Space Elevators,,Battambang,,13.0957,103.2022,,,,,,,,Data transfer agreement SAMPLE-2026,TRANSFERRED
+rec006,Sample Recycler with odd hours (DEMO),,Hours text cannot be parsed; imported without hours.,,,recyclers,Unknown Extra,Kandal,Nowhere District,11.4826,104.9469,,,,,,"weekdays, mornings",,Data transfer agreement SAMPLE-2026,TRANSFERRED
+rec007,Sample Bad Email (DEMO),,Email address is malformed.,,,Recyclers,,Phnom Penh,,11.56,104.91,,not-an-email,,,,,,Data transfer agreement SAMPLE-2026,TRANSFERRED
+rec001,Sample Duplicate (DEMO),,Same record id as row 2.,,,Recyclers,,Phnom Penh,,11.55,104.92,,,,,,,,Data transfer agreement SAMPLE-2026,TRANSFERRED

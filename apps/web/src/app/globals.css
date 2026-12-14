@@ -1,0 +1,87 @@
+@import 'tailwindcss';
+@import 'leaflet/dist/leaflet.css';
+
+/* ------------------------------------------------------------------
+   Eco Business Cambodia — design tokens
+   Natural greens on white / warm neutrals; one accent; restrained.
+   ------------------------------------------------------------------ */
+@theme {
+  --font-sans: var(--font-inter), var(--font-khmer), ui-sans-serif, system-ui, sans-serif;
+  --font-khmer: var(--font-khmer), var(--font-inter), ui-sans-serif, sans-serif;
+
+  --color-brand-50: #f1f8f3;
+  --color-brand-100: #dcefe2;
+  --color-brand-200: #b9dec6;
+  --color-brand-300: #8cc6a2;
+  --color-brand-400: #5aa87b;
+  --color-brand-500: #3a8c5e;
+  --color-brand-600: #2f7d4f;  /* primary */
+  --color-brand-700: #25613e;
+  --color-brand-800: #1f4e34;
+  --color-brand-900: #1a3f2b;
+
+  --color-sand-50: #faf9f6;
+  --color-sand-100: #f3f1eb;
+  --color-sand-200: #e7e3d8;
+
+  --color-ink: #17241c;          /* text primary */
+  --color-ink-muted: #4b5f52;    /* text secondary (7:1 on white) */
+  --color-line: #e2e8e3;         /* borders / hairlines */
+  --color-line-strong: #84948a;  /* form-control borders (3:1 on white) */
+
+  --color-warning: #b45309;
+  --color-danger: #b42318;
+  --color-info: #1f6fb2;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --shadow-card: 0 1px 2px rgb(23 36 28 / 0.05), 0 1px 3px rgb(23 36 28 / 0.06);
+  --shadow-pop: 0 10px 30px rgb(23 36 28 / 0.12);
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-white text-ink antialiased; font-family: var(--font-sans); }
+  /* Khmer script needs more line height for stacked subscripts and vowels */
+  :lang(km) body, :lang(km) { line-height: 1.75; }
+  :lang(km) h1, :lang(km) h2, :lang(km) h3 { line-height: 1.6; }
+  h1, h2, h3, h4 { @apply font-semibold tracking-tight text-ink; }
+  a { @apply underline-offset-2; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-brand-600; }
+  ::selection { @apply bg-brand-200; }
+}
+
+@utility container-page {
+  @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+}
+
+/* Leaflet adjustments */
+.leaflet-container { font: inherit; }
+.leaflet-popup-content-wrapper { border-radius: var(--radius-md); box-shadow: var(--shadow-pop); }
+.eco-marker { display: grid; place-items: center; border-radius: 9999px; border: 2px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .3); color: #fff; }
+.eco-cluster { display: grid; place-items: center; border-radius: 9999px; background: var(--color-brand-700); color: #fff; font-weight: 600; border: 3px solid rgb(255 255 255 / .85); box-shadow: 0 1px 6px rgb(0 0 0 / .3); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* Calculator slider: filled track (--pct set inline), large touch-friendly thumb, visible focus ring */
+.eco-range { -webkit-appearance: none; appearance: none; height: 1.25rem; background: transparent; cursor: pointer; }
+.eco-range::-webkit-slider-runnable-track { height: 6px; border-radius: 9999px; background: linear-gradient(to right, var(--color-brand-600) var(--pct, 0%), var(--color-sand-200) var(--pct, 0%)); }
+.eco-range::-moz-range-track { height: 6px; border-radius: 9999px; background: var(--color-sand-200); }
+.eco-range::-moz-range-progress { height: 6px; border-radius: 9999px; background: var(--color-brand-600); }
+.eco-range::-webkit-slider-thumb { -webkit-appearance: none; margin-top: -7px; width: 20px; height: 20px; border-radius: 9999px; background: #fff; border: 2px solid var(--color-brand-600); box-shadow: 0 1px 3px rgb(23 36 28 / .25); transition: transform .12s, box-shadow .12s; }
+.eco-range::-moz-range-thumb { width: 16px; height: 16px; border-radius: 9999px; background: #fff; border: 2px solid var(--color-brand-600); box-shadow: 0 1px 3px rgb(23 36 28 / .25); }
+.eco-range:active::-webkit-slider-thumb { transform: scale(1.12); }
+.eco-range:focus-visible { outline: none; }
+.eco-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--color-brand-200); }
+.eco-range:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px var(--color-brand-200); }
+
+/* Leaflet gives its panes and controls z-indexes up to 1000. Contain them in each map so the
+   sticky site header (z-900), menus and dialogs always stay on top. */
+.leaflet-container {
+  isolation: isolate;
+  z-index: 0;
+}

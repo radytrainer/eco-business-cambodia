@@ -1,0 +1,71 @@
+# Deploys to AWS ECS Fargate. Configure the repository variables/secrets listed in docs/deployment/aws.md.
+# Uses GitHub OIDC → IAM role (no long-lived AWS keys stored in GitHub).
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [staging, production]
+        default: staging
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 40
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ECR_API: ${{ vars.ECR_API_REPOSITORY }}
+      ECR_WEB: ${{ vars.ECR_WEB_REPOSITORY }}
+      ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+      TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-buildx-action@v3
+      - name: Build & push API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/api.Dockerfile
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_API }}:${{ env.TAG }}
+      - name: Build & push web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/web.Dockerfile
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_WEB }}:${{ env.TAG }}
+          build-args: |
+            NEXT_PUBLIC_API_URL=${{ vars.PUBLIC_SITE_ORIGIN }}/api/v1
+            NEXT_PUBLIC_SITE_URL=${{ vars.PUBLIC_SITE_ORIGIN }}
+            NEXT_PUBLIC_SHOW_DEMO_NOTICE=${{ vars.SHOW_DEMO_NOTICE || 'false' }}
+      - name: Run database migrations (one-off task)
+        run: |
+          TASK_ARN=$(aws ecs run-task --cluster "$ECS_CLUSTER" --launch-type FARGATE \
+            --task-definition "${{ vars.ECS_MIGRATE_TASK_FAMILY }}" \
+            --network-configuration "${{ vars.ECS_NETWORK_CONFIG }}" \
+            --overrides "{\"containerOverrides\":[{\"name\":\"api\",\"image\":\"${{ steps.ecr.outputs.registry }}/$ECR_API:$TAG\",\"environment\":[{\"name\":\"RUN_MIGRATIONS\",\"value\":\"true\"}],\"command\":[\"node\",\"-e\",\"process.exit(0)\"]}]}" \
+            --query 'tasks[0].taskArn' --output text)
+          aws ecs wait tasks-stopped --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN"
+          CODE=$(aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN" --query 'tasks[0].containers[0].exitCode' --output text)
+          test "$CODE" = "0"
+      - name: Roll out services
+        run: |
+          for svc in api worker web; do
+            ./infrastructure/scripts/ecs-deploy.sh "$ECS_CLUSTER" "${{ vars.ECS_SERVICE_PREFIX }}-$svc" \
+              "${{ steps.ecr.outputs.registry }}/$([ $svc = web ] && echo $ECR_WEB || echo $ECR_API):$TAG"
+          done
