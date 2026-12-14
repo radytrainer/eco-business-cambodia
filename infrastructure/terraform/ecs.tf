@@ -216,3 +216,42 @@ resource "aws_appautoscaling_policy" "cpu" {
     predefined_metric_specification { predefined_metric_type = "ECSServiceAverageCPUUtilization" }
   }
 }
+
+# ---- One-off "restore" task: loads a database dump into RDS (infrastructure/scripts/transfer-to-aws.sh).
+# Not a service; it only runs when started by hand. The script itself lives in scripts/restore-in-ecs.sh.
+resource "aws_cloudwatch_log_group" "restore" {
+  name              = "/ecs/${local.name}/restore"
+  retention_in_days = var.log_retention_days
+}
+
+resource "aws_ecs_task_definition" "restore" {
+  family                   = "${local.name}-restore"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = 1024
+  memory                   = 2048
+  execution_role_arn       = aws_iam_role.execution.arn
+  container_definitions = jsonencode([{
+    name      = "restore"
+    image     = "public.ecr.aws/docker/library/postgres:16" # same major version as RDS (data.tf)
+    essential = true
+    command   = ["bash", "-c", file("${path.module}/../scripts/restore-in-ecs.sh")]
+    environment = [
+      { name = "MEDIA_BASE_URL", value = "https://${aws_cloudfront_distribution.media.domain_name}" },
+      { name = "PGCONNECT_TIMEOUT", value = "15" },
+    ]
+    secrets = [{ name = "DATABASE_URL", valueFrom = "${aws_secretsmanager_secret.app.arn}:DATABASE_URL::" }]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        "awslogs-group"         = aws_cloudwatch_log_group.restore.name
+        "awslogs-region"        = var.region
+        "awslogs-stream-prefix" = "restore"
+      }
+    }
+  }])
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "X86_64"
+  }
+}

@@ -18,6 +18,7 @@
     "verify:migration": "dotenv -e ../../.env -- ts-node --transpile-only src/cli/verify-migration.ts",
     "import:legacy": "dotenv -e ../../.env -- ts-node --transpile-only src/cli/import-legacy.ts",
     "import:old-site": "dotenv -e ../../.env -- ts-node --transpile-only src/cli/import-old-site.ts",
+    "create-admin": "dotenv -e ../../.env -- ts-node --transpile-only src/cli/create-admin.ts",
     "prisma:reset": "dotenv -e ../../.env -- prisma migrate reset --force"
   },
   "prisma": {

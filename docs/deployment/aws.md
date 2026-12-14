@@ -75,8 +75,8 @@ Then:
 5. **Email.** Add the 3 DKIM records from `terraform output ses_dkim_records`, then request **SES production access** in the AWS console (until then SES only sends to verified addresses).
 6. **Alarms.** Confirm the subscription email AWS sends to `alarm_email`.
 7. **GitHub.** Create the GitHub environment `staging` and copy `terraform output github_environment` into its variables and secret.
-8. **Deploy.** Run the **Deploy** workflow (below). The services were created with a placeholder image tag and start once the first images are pushed.
-9. **Reference data.** Run the command from `terraform output seed_reference_data_command` once (provinces, districts, categories, calculators, settings; no demo data because `NODE_ENV=production`). Then create the real admin account.
+8. **Data.** Copy the local data to AWS: see [Moving the local data to AWS](#moving-the-local-data-to-aws). Do this before the first deploy. (For an empty environment instead, deploy first and then run `terraform output seed_reference_data_command` once: provinces, districts, categories, calculators and settings, with no demo data.)
+9. **Deploy.** Run the **Deploy** workflow (below). The services were created with a placeholder image tag and start once the first images are pushed. Its migration step finds the restored migration history and has nothing to do.
 
 Production is the same with `production.tfvars` / `production.backend.hcl`. If it shares the AWS account with staging, keep `create_github_oidc_provider = false` there (the provider is account-wide). Protect the `production` GitHub environment with required reviewers.
 
@@ -120,6 +120,27 @@ Protect the `production` environment with required reviewers.
 
 - **Do not run the demo seed in production.** The seed skips demo data when `NODE_ENV=production`; reference data is still created (step 9 above).
 - Import the real listings with the old-site importer (see [old-site import](../database/old-site-import.md)). Every imported row keeps its source and a `migration_records` entry.
+
+### Moving the local data to AWS
+
+The local database already holds the imported old-site data (301 businesses, 770 articles, 1,194 images and 3 PDFs, the 210 official districts, partners and settings). It is moved as a whole, migration history included, so AWS starts from exactly what was reviewed locally.
+
+**What is copied:** every table, plus `apps/api/uploads` to the media bucket. **What is not:** sign-in sessions, password-reset links and phone push tokens. **What changes on the way:** media links `http://localhost:4000/uploads/…` become CloudFront links (in `media_files.url` and in article bodies), and the demo accounts (`*@demo.eco-business.local`, whose password is published in this repository) are suspended.
+
+1. **Create a real admin locally**, so it travels with the data (the password is typed at a hidden prompt and stored only as an argon2id hash):
+   ```bash
+   pnpm --filter @eco/api create-admin you@your-domain "Your Name"
+   ```
+2. **Transfer** (needs AWS CLI v2, Terraform and Docker, with credentials for the target account; run from the repository root after `terraform apply`):
+   ```bash
+   bash infrastructure/scripts/transfer-to-aws.sh staging
+   ```
+   It exports the local database (`infrastructure/scripts/export-local-data.sh`, into the git-ignored `infrastructure/transfer/`), uploads the media, puts the dump in the private transfer bucket (deleted after 3 days at most), and starts the one-off `restore` ECS task inside the VPC (RDS is never opened to the internet). That task (`infrastructure/scripts/restore-in-ecs.sh`) restores in a single transaction, so a failure leaves the database empty, and it prints the counts at the end. The full log is in CloudWatch, in the log group `/ecs/<name>/restore`.
+3. **Check** the printed counts: 0 `localhost links`, and your admin as the only active user.
+
+Safety: the restore refuses to run on a database that already has tables. To deliberately replace one (for example to refresh staging), stop the services and run with `FORCE_RESTORE=yes-replace-everything`. `KEEP_DEMO_USERS=true` keeps the demo sign-ins active, and is allowed on staging only.
+
+After the transfer, changes made on AWS are the real data: do not transfer again over production. Further old-site corrections go through the importer or the admin screens.
 
 ## Backups and restore
 

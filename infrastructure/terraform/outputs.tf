@@ -54,3 +54,29 @@ output "app_secret_arn" {
   description = "Secrets Manager secret holding DATABASE_URL, REDIS_URL and JWT_ACCESS_SECRET."
   value       = aws_secretsmanager_secret.app.arn
 }
+
+# ---- Read by infrastructure/scripts/transfer-to-aws.sh
+
+output "region" {
+  value = var.region
+}
+
+output "ecs_cluster" {
+  value = aws_ecs_cluster.main.name
+}
+
+output "ecs_network_config" {
+  value = "awsvpcConfiguration={subnets=[${join(",", aws_subnet.private[*].id)}],securityGroups=[${aws_security_group.app.id}],assignPublicIp=DISABLED}"
+}
+
+output "restore_task_family" {
+  value = aws_ecs_task_definition.restore.family
+}
+
+output "media_bucket" {
+  value = aws_s3_bucket.media.bucket
+}
+
+output "transfer_bucket" {
+  value = aws_s3_bucket.transfer.bucket
+}

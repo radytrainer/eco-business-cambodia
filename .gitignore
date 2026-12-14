@@ -13,3 +13,4 @@ apps/api/src/generated
 
 # Old-site snapshot (business data + 300 MB of images). Re-create with scripts/legacy-harvest.
 data/legacy-snapshot/
+infrastructure/transfer/

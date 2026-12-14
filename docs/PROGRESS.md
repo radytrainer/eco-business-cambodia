@@ -174,5 +174,17 @@ The old website listed each business's "Eco-actions". They are now a first-class
 ### Blocked on the owner
 1. An AWS account (or credentials with admin rights) and approval of the monthly cost.
 2. The domain names for staging and production, and access to their DNS (Cloudflare).
-3. A GitHub repository: this folder is not a git repository yet, so the CI and Deploy workflows cannot run.
+3. ~~A GitHub repository~~ done: radytrainer/eco-business-cambodia (the GitHub environments still need the values from `terraform output github_environment`).
 4. The email address that should receive alarms, and the domain email is sent from.
+
+## Deploying with the local data (2026-12-14)
+
+### Completed
+- **Data transfer to AWS:** `infrastructure/scripts/export-local-data.sh` (local dump without sessions, reset links or push tokens) and `transfer-to-aws.sh <env>` (media → S3, dump → private transfer bucket, one-off `restore` ECS task in the VPC). `restore-in-ecs.sh` restores in a single transaction, refuses to overwrite a database with tables unless forced, leaves out the PostGIS extensions RDS does not need, rewrites `localhost` media links to CloudFront and suspends the demo accounts.
+- Terraform: private transfer bucket (encrypted, HTTPS-only, expires after 3 days) and `restore` task definition (`postgres:16`); new outputs used by the script.
+- `pnpm --filter @eco/api create-admin <email> "<name>"`: creates or promotes a real super admin (hidden password prompt, same rules and argon2id hashing as sign-up).
+- Mobile app source is now tracked in the main repository (it was a nested git repository, so GitHub only had a pointer to it).
+- [aws.md](deployment/aws.md): "Moving the local data to AWS".
+
+### Verification
+- Full rehearsal against a throwaway PostGIS 16 database, with the stock `postgres:16` image running the restore script: 301 businesses, 770 articles, 1,194 media files, 210 districts, 8 migrations restored; 0 localhost links left; demo users suspended; a second run refused (exit 2). `create-admin` tested on a scratch copy (weak or mismatched password and demo addresses refused; roles SUPER_ADMIN + USER; argon2id hash). `terraform validate` passes. Nothing has run on AWS yet.
