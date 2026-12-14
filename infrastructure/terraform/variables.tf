@@ -93,17 +93,17 @@ variable "redis_node_type" {
 
 # ---- containers (Fargate CPU units / MiB)
 variable "api" {
-  type = object({ cpu = number, memory = number, desired = number, max = number })
+  type    = object({ cpu = number, memory = number, desired = number, max = number })
   default = { cpu = 512, memory = 1024, desired = 1, max = 4 }
 }
 
 variable "web" {
-  type = object({ cpu = number, memory = number, desired = number, max = number })
+  type    = object({ cpu = number, memory = number, desired = number, max = number })
   default = { cpu = 512, memory = 1024, desired = 1, max = 4 }
 }
 
 variable "worker" {
-  type = object({ cpu = number, memory = number, desired = number })
+  type    = object({ cpu = number, memory = number, desired = number })
   default = { cpu = 256, memory = 512, desired = 1 }
 }
 

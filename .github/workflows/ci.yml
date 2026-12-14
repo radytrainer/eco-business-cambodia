@@ -86,3 +86,17 @@ jobs:
             NEXT_PUBLIC_SITE_URL=https://staging.example.org
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infrastructure/terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
