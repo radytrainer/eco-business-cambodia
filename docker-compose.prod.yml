@@ -2,11 +2,12 @@
 #   alias dc='docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile app'
 #   dc up -d --build
 #
-# - Nothing listens on the server's public interfaces: Docker bypasses ufw, so the database, Redis and
-#   nginx ports from docker-compose.yml are removed. Visitors arrive through the Cloudflare Tunnel
-#   (cloudflared → nginx:80); Cloudflare provides HTTPS.
+# - Caddy is the only thing reachable from the internet (ports 80 and 443). It gets and renews the HTTPS
+#   certificate itself (infrastructure/caddy/Caddyfile); the DNS A record must point at this server.
+# - The database and Redis ports from docker-compose.yml are removed: Docker bypasses ufw, so a
+#   published port would be open to the whole internet. nginx (the local reverse proxy) is not started.
 # - Every service restarts after a crash or a reboot.
-# Required in .env: POSTGRES_PASSWORD, JWT_ACCESS_SECRET, PUBLIC_SITE_ORIGIN, TUNNEL_TOKEN (see docs).
+# Required in .env: POSTGRES_PASSWORD, JWT_ACCESS_SECRET, PUBLIC_SITE_ORIGIN, SITE_DOMAIN (see docs/deployment/ubuntu.md).
 
 services:
   postgres:
@@ -33,14 +34,22 @@ services:
       ALLOW_INDEXING: ${ALLOW_INDEXING:-false}
 
   nginx:
-    restart: unless-stopped
+    profiles: !override [local-proxy]
     ports: !reset []
 
-  cloudflared:
+  caddy:
     profiles: [app]
-    image: cloudflare/cloudflared:2025.11.1
+    image: caddy:2.10-alpine
     restart: unless-stopped
-    command: ["tunnel", "--no-autoupdate", "run"]
+    ports: ["80:80", "443:443", "443:443/udp"]
     environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env (Cloudflare Zero Trust → Tunnels)}
-    depends_on: [nginx]
+      SITE_DOMAIN: ${SITE_DOMAIN:?set SITE_DOMAIN in .env, e.g. quizkh.store}
+    volumes:
+      - ./infrastructure/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # certificates: keep this volume
+      - caddy_config:/config
+    depends_on: [web, api]
+
+volumes:
+  caddy_data:
+  caddy_config:

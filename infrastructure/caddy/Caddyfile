@@ -1,0 +1,34 @@
+# Production entry point on a single server (docker-compose.prod.yml). Caddy gets and renews the HTTPS
+# certificate from Let's Encrypt by itself; the domain's DNS A record must point at this server first.
+# Same routing as infrastructure/nginx/default.conf (used for local runs).
+{$SITE_DOMAIN} {
+	encode zstd gzip
+
+	# Media uploads are capped at 5 MB by the API.
+	request_body {
+		max_size 6MB
+	}
+
+	header {
+		defer
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+	}
+
+	@uploads path /uploads/*
+	header @uploads >Cache-Control "public, max-age=2592000, immutable"
+
+	@static path /_next/static/*
+	header @static >Cache-Control "public, max-age=31536000, immutable"
+
+	# Caddy sends the visitor IP in X-Forwarded-For; the API trusts exactly one proxy hop.
+	@api path /api/* /uploads/*
+	reverse_proxy @api api:4000
+
+	reverse_proxy web:3000
+}
+
+# www → main domain (needs its own DNS A record; harmless log warnings without one).
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
+}
