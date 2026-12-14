@@ -1,0 +1,46 @@
+# Production on a single Ubuntu server, layered on docker-compose.yml:
+#   alias dc='docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile app'
+#   dc up -d --build
+#
+# - Nothing listens on the server's public interfaces: Docker bypasses ufw, so the database, Redis and
+#   nginx ports from docker-compose.yml are removed. Visitors arrive through the Cloudflare Tunnel
+#   (cloudflared → nginx:80); Cloudflare provides HTTPS.
+# - Every service restarts after a crash or a reboot.
+# Required in .env: POSTGRES_PASSWORD, JWT_ACCESS_SECRET, PUBLIC_SITE_ORIGIN, TUNNEL_TOKEN (see docs).
+
+services:
+  postgres:
+    ports: !reset []
+
+  redis:
+    ports: !reset []
+
+  api:
+    restart: unless-stopped
+
+  worker:
+    restart: unless-stopped
+
+  web:
+    restart: unless-stopped
+    build:
+      args:
+        # Inlined into the browser bundle at build time: rebuild (dc up -d --build) after changing them.
+        NEXT_PUBLIC_API_URL: ${PUBLIC_SITE_ORIGIN:?set PUBLIC_SITE_ORIGIN in .env, e.g. https://quizkh.store}/api/v1
+        NEXT_PUBLIC_SITE_URL: ${PUBLIC_SITE_ORIGIN}
+        NEXT_PUBLIC_SHOW_DEMO_NOTICE: ${NEXT_PUBLIC_SHOW_DEMO_NOTICE:-false}
+    environment:
+      ALLOW_INDEXING: ${ALLOW_INDEXING:-false}
+
+  nginx:
+    restart: unless-stopped
+    ports: !reset []
+
+  cloudflared:
+    profiles: [app]
+    image: cloudflare/cloudflared:2025.11.1
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env (Cloudflare Zero Trust → Tunnels)}
+    depends_on: [nginx]
