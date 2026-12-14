@@ -14,6 +14,9 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml package.json turbo.json ./
 COPY packages ./packages
 COPY apps/web ./apps/web
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --filter "@eco/web..."
+# Node picks a small default heap on small servers; compiling needs more (needs RAM or swap to back it).
+ARG BUILD_MEMORY_MB=2048
+ENV NODE_OPTIONS=--max-old-space-size=${BUILD_MEMORY_MB}
 RUN pnpm --filter "@eco/web^..." build && pnpm --filter @eco/web exec next build
 
 FROM node:22-bookworm-slim AS runtime

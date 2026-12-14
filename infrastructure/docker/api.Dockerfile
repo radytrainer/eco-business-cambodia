@@ -11,6 +11,9 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml package.json turbo.json ./
 COPY packages ./packages
 COPY apps/api ./apps/api
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --filter "@eco/api..." 
+# Node picks a small default heap on small servers; compiling needs more (needs RAM or swap to back it).
+ARG BUILD_MEMORY_MB=2048
+ENV NODE_OPTIONS=--max-old-space-size=${BUILD_MEMORY_MB}
 RUN pnpm --filter "@eco/api^..." build && pnpm --filter @eco/api exec prisma generate && pnpm --filter @eco/api exec nest build
 
 FROM base AS runtime
