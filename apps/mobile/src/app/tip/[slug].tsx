@@ -3,12 +3,12 @@ import { useQuery } from '@tanstack/react-query';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import * as React from 'react';
-import { ActivityIndicator, Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isPublicLicence } from '@eco/shared-types';
 import { Button } from '@/components/ui';
 import { api, mediaUrl, SITE_URL } from '@/lib/api';
-import { htmlToBlocks } from '@/lib/html';
+import { htmlToBlocks, type TableRow, type TextBlock } from '@/lib/html';
 import { useI18n } from '@/lib/i18n';
 import { typeIcon } from '@/lib/tips';
 import { colors } from '@/lib/theme';
@@ -41,7 +41,7 @@ export default function Tip() {
   const license = isPublicLicence(a.license) ? a.license : null; // the API already filters; kept as a safety net
   const norm = (x: string) => x.replace(/\s+/g, ' ').trim().toLowerCase();
   // Imported articles often repeat the summary as their first paragraph: show it once.
-  const firstText = blocks.find((b) => b.kind === 'p')?.text ?? '';
+  const firstText = blocks.find((b): b is TextBlock => b.kind === 'p')?.text ?? '';
   const lead = a.excerpt && !norm(firstText).startsWith(norm(a.excerpt).slice(0, 60)) ? a.excerpt : null;
   const video = a.type === 'VIDEO' ? safeUrl(a.mediaUrl) : null;
   const webUrl = `${SITE_URL}/${locale}/learn/${a.slug}`;
@@ -85,7 +85,9 @@ export default function Tip() {
         <View style={{ paddingHorizontal: 20, paddingTop: 20, gap: 14 }}>
           {lead ? <Text style={s.lead}>{lead}</Text> : null}
           {blocks.map((b, i) =>
-            b.kind === 'h' ? (
+            b.kind === 'table' ? (
+              <Table key={i} rows={b.rows} />
+            ) : b.kind === 'h' ? (
               <Text key={i} accessibilityRole="header" style={s.h}>{b.text}</Text>
             ) : b.kind === 'li' ? (
               <View key={i} style={{ flexDirection: 'row', gap: 10 }}>
@@ -117,6 +119,25 @@ export default function Tip() {
   );
 }
 
+/** Fills the screen width; with many columns it scrolls sideways instead of squeezing the text. */
+function Table({ rows }: { rows: TableRow[] }) {
+  const { width } = useWindowDimensions();
+  const cell = Math.max(110, Math.floor((width - 42) / rows[0].cells.length)); // 20 padding each side + 1 outer border
+  return (
+    <ScrollView horizontal>
+      <View style={s.table}>
+        {rows.map((r, y) => (
+          <View key={y} style={[s.row, y > 0 && s.rowLine, r.header && { backgroundColor: colors.brandSoft }]}>
+            {r.cells.map((text, x) => (
+              <Text key={x} style={[s.cell, { width: cell }, x > 0 && s.cellLine, r.header && { fontWeight: '700' }]}>{text}</Text>
+            ))}
+          </View>
+        ))}
+      </View>
+    </ScrollView>
+  );
+}
+
 function Round({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={6} style={({ pressed }) => [s.round, pressed && { opacity: 0.7 }]}>
@@ -143,6 +164,11 @@ const s = StyleSheet.create({
   lead: { fontSize: 17, lineHeight: 27, color: colors.ink, fontWeight: '500' },
   h: { fontSize: 19, fontWeight: '800', color: colors.ink, marginTop: 8 },
   body: { fontSize: 16, lineHeight: 26, color: colors.ink },
+  table: { borderWidth: 1, borderColor: colors.line, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.surface },
+  row: { flexDirection: 'row' },
+  rowLine: { borderTopWidth: 1, borderTopColor: colors.line },
+  cell: { padding: 10, fontSize: 15, lineHeight: 22, color: colors.ink },
+  cellLine: { borderLeftWidth: 1, borderLeftColor: colors.line },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.brand, marginTop: 10 },
   source: { flexDirection: 'row', gap: 10, padding: 14, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, marginTop: 8 },
   sourceText: { fontSize: 13, color: colors.muted, lineHeight: 19 },

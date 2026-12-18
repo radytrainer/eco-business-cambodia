@@ -35,4 +35,8 @@ describe('cleanHtml', () => {
   it('keeps the allowed formatting subset', () => {
     expect(cleanHtml('<h2>T</h2><ul><li><strong>a</strong></li></ul>')).toBe('<h2>T</h2><ul><li><strong>a</strong></li></ul>');
   });
+  it('keeps tables and merged cells but not their styling', () => {
+    const out = cleanHtml('<table style="min-width:75px"><colgroup><col style="width:25px"></colgroup><tbody><tr><th colspan="2" rowspan="1" onclick="x()"><p>Bin</p></th></tr></tbody></table>');
+    expect(out).toBe('<table><tbody><tr><th colspan="2" rowspan="1"><p>Bin</p></th></tr></tbody></table>');
+  });
 });

@@ -31,7 +31,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const { can } = useAuth();
   return (
     <RequireAuth permission={PERMISSIONS.BUSINESS_REVIEW}>
-      <div className="container-page grid gap-6 py-8 lg:grid-cols-[220px_1fr]">
+      <div className="container-page grid grid-cols-[minmax(0,1fr)] gap-6 py-8 lg:grid-cols-[220px_1fr]">
         <nav aria-label="Admin" className="lg:sticky lg:top-20 lg:self-start">
           <ul className="flex gap-1 overflow-x-auto lg:flex-col">
             {NAV.filter((n) => can(n.perm)).map(({ href, label, icon: Icon }) => {

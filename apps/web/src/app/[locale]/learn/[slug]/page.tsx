@@ -150,7 +150,7 @@ export default async function ArticlePage({ params }: { params: Params }) {
             {!content.isEmpty && (
               // Body HTML is sanitised by the API on write (allow-listed tags/attributes only).
               <div
-                className="max-w-[68ch] space-y-5 text-[1.0625rem] leading-8 text-ink [&_a]:font-medium [&_a]:text-brand-700 [&_a]:underline-offset-2 [&_a:hover]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-brand-200 [&_blockquote]:pl-4 [&_blockquote]:text-ink-muted [&_h2]:mt-10 [&_h2]:text-2xl [&_h2]:font-semibold [&_h3]:mt-8 [&_h3]:text-xl [&_h3]:font-semibold [&_img]:rounded-lg [&_li]:mt-1.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_table]:w-full [&_td]:border [&_td]:border-line [&_td]:p-2 [&_th]:border [&_th]:border-line [&_th]:bg-sand-50 [&_th]:p-2 [&_ul]:list-disc [&_ul]:pl-6"
+                className="max-w-[68ch] space-y-5 text-[1.0625rem] leading-8 text-ink [&_a]:font-medium [&_a]:text-brand-700 [&_a]:underline-offset-2 [&_a:hover]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-brand-200 [&_blockquote]:pl-4 [&_blockquote]:text-ink-muted [&_h2]:mt-10 [&_h2]:text-2xl [&_h2]:font-semibold [&_h3]:mt-8 [&_h3]:text-xl [&_h3]:font-semibold [&_img]:rounded-lg [&_li]:mt-1.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_.article-table]:overflow-x-auto [&_table]:w-full [&_table]:border-collapse [&_table]:text-base [&_table]:leading-6 [&_td]:min-w-28 [&_td]:border [&_td]:border-line [&_td]:px-3 [&_td]:py-2 [&_td]:align-top [&_th]:min-w-28 [&_th]:border [&_th]:border-line [&_th]:bg-brand-50 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:align-top [&_th]:font-semibold [&_ul]:list-disc [&_ul]:pl-6"
                 dangerouslySetInnerHTML={{ __html: content.body }}
               />
             )}

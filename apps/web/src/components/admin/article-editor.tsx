@@ -144,7 +144,7 @@ function ArticleForm({ initial }: { initial: ArticleFull }) {
 
       {errors.form && <p className="mb-4 flex items-start gap-2 rounded-lg bg-danger/5 p-3 text-sm whitespace-pre-line text-danger" role="alert"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />{errors.form}</p>}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         {/* Main column */}
         <div className="min-w-0 space-y-4">
           <div role="tablist" aria-label="Language" className="inline-flex gap-1 rounded-lg bg-sand-100 p-1">

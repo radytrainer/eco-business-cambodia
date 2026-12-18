@@ -3,6 +3,7 @@
  * - pulls "Topics: …" / "Tags: …" lines out so they can be shown as chips,
  * - drops the "Read the full article on …" paragraph when the page shows its own source card,
  * - drops the excerpt when the body opens with the same text (no repeated paragraph).
+ * - wraps tables so wide ones scroll sideways on phones instead of stretching the page.
  */
 export function prepareArticle(html: string, excerpt: string | null, hasSourceCard: boolean) {
   let body = html ?? '';
@@ -12,6 +13,7 @@ export function prepareArticle(html: string, excerpt: string | null, hasSourceCa
     return '';
   });
   if (hasSourceCard) body = body.replace(/<p>\s*<a\b[^>]*>\s*Read the full article[^<]*<\/a>\s*<\/p>/gi, '');
+  body = body.replace(/<table\b[^>]*>/gi, (tag) => `<div class="article-table">${tag}`).replace(/<\/table>/gi, '</table></div>');
   const plain = (s: string) => decode(s.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().toLowerCase();
   const bodyText = plain(body);
   const showExcerpt = !!excerpt && !bodyText.startsWith(plain(excerpt).slice(0, 120));

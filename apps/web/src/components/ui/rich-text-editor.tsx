@@ -1,9 +1,10 @@
 'use client';
 import Image from '@tiptap/extension-image';
+import { TableKit } from '@tiptap/extension-table';
 import { CharacterCount, Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { Bold, Code, Heading2, Heading3, ImagePlus, Italic, Link2, List, ListOrdered, Minus, Pilcrow, Quote, Redo2, RemoveFormatting, Strikethrough, Underline, Undo2, Unlink } from 'lucide-react';
+import { Bold, Code, Heading2, Heading3, ImagePlus, Italic, Link2, List, ListOrdered, Minus, Pilcrow, Quote, Redo2, RemoveFormatting, Strikethrough, Table2, Trash2, Underline, Undo2, Unlink } from 'lucide-react';
 import * as React from 'react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api-client';
@@ -11,7 +12,7 @@ import { cn } from '@/lib/utils';
 
 /**
  * WYSIWYG editor that only produces HTML the API keeps (p, h2–h4, strong, em, u, s, lists, blockquote,
- * a, img, hr, code). Pasting from Word / Google Docs keeps that formatting; anything else is dropped.
+ * a, img, hr, code, table). Pasting from Word / Google Docs keeps that formatting; anything else is dropped.
  * Markdown shortcuts work too: "## " heading, "- " list, "> " quote, **bold**.
  */
 export function RichTextEditor({ value, onChange, placeholder, lang, ariaLabel, className }: { value: string; onChange: (html: string) => void; placeholder?: string; lang?: string; ariaLabel: string; className?: string }) {
@@ -24,6 +25,7 @@ export function RichTextEditor({ value, onChange, placeholder, lang, ariaLabel, 
         link: { openOnClick: false, autolink: true, defaultProtocol: 'https', HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: '_blank' } },
       }),
       Image.configure({ HTMLAttributes: { loading: 'lazy' } }),
+      TableKit.configure({ table: { resizable: false } }), // column widths are not kept, so do not offer them
       Placeholder.configure({ placeholder: placeholder ?? '' }),
       CharacterCount,
     ],
@@ -46,6 +48,7 @@ export function RichTextEditor({ value, onChange, placeholder, lang, ariaLabel, 
           '[&_blockquote]:border-l-4 [&_blockquote]:border-brand-200 [&_blockquote]:pl-4 [&_blockquote]:text-ink-muted',
           '[&_a]:font-medium [&_a]:text-brand-700 [&_a]:underline [&_img]:my-2 [&_img]:max-h-96 [&_img]:rounded-lg [&_img.ProseMirror-selectednode]:ring-2 [&_img.ProseMirror-selectednode]:ring-brand-500',
           '[&_hr]:my-6 [&_hr]:border-line [&_code]:rounded [&_code]:bg-sand-100 [&_code]:px-1 [&_code]:text-sm',
+          '[&_table]:w-full [&_table]:border-collapse [&_table]:text-base [&_table]:leading-6 [&_td]:relative [&_th]:relative [&_td]:min-w-28 [&_th]:min-w-28 [&_td]:border [&_th]:border [&_td]:border-line [&_th]:border-line [&_td]:px-3 [&_th]:px-3 [&_td]:py-2 [&_th]:py-2 [&_td]:align-top [&_th]:align-top [&_th]:bg-brand-50 [&_th]:text-left [&_th]:font-semibold [&_.selectedCell]:bg-brand-100',
           '[&_p.is-editor-empty:first-child]:before:pointer-events-none [&_p.is-editor-empty:first-child]:before:float-left [&_p.is-editor-empty:first-child]:before:h-0 [&_p.is-editor-empty:first-child]:before:text-ink-muted/60 [&_p.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]',
         )}
       />
@@ -62,6 +65,7 @@ function Toolbar({ editor }: { editor: Editor }) {
       bold: e.isActive('bold'), italic: e.isActive('italic'), underline: e.isActive('underline'), strike: e.isActive('strike'), code: e.isActive('code'),
       bullet: e.isActive('bulletList'), ordered: e.isActive('orderedList'), quote: e.isActive('blockquote'), link: e.isActive('link'),
       href: (e.getAttributes('link').href as string | undefined) ?? '',
+      table: e.isActive('table'), headerRow: hasHeaderRow(e), canDeleteRow: e.can().deleteRow(), canDeleteColumn: e.can().deleteColumn(),
       canUndo: e.can().undo(), canRedo: e.can().redo(),
     }),
   });
@@ -113,6 +117,7 @@ function Toolbar({ editor }: { editor: Editor }) {
         <Btn label={s.link ? 'Edit link' : 'Add link (select text first)'} active={s.link || linkOpen} onClick={() => { setUrl(s.href); setLinkOpen((o) => !o); }}><Link2 /></Btn>
         {s.link && <Btn label="Remove link" onClick={() => c().extendMarkRange('link').unsetLink().run()}><Unlink /></Btn>}
         <Btn label={uploading ? 'Uploading image…' : 'Insert image'} disabled={uploading} onClick={() => fileRef.current?.click()}><ImagePlus /></Btn>
+        <Btn label={s.table ? 'Table (use the options below)' : 'Insert table'} active={s.table} onClick={() => { if (!s.table) c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); }}><Table2 /></Btn>
         <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} onChange={(e) => uploadImage(e.target.files?.[0])} />
         <Sep />
         <Btn label="Clear formatting" onClick={() => c().unsetAllMarks().clearNodes().run()}><RemoveFormatting /></Btn>
@@ -138,8 +143,39 @@ function Toolbar({ editor }: { editor: Editor }) {
           <button type="button" onClick={() => setLinkOpen(false)} className="h-9 rounded-md px-3 text-sm text-ink-muted hover:bg-sand-100">Cancel</button>
         </div>
       )}
+      {s.table && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-2 py-1.5 text-sm" role="toolbar" aria-label="Table options">
+          <span className="flex items-center gap-1">
+            <span className="text-ink-muted">Row:</span>
+            <TextBtn label="Add row above" onClick={() => c().addRowBefore().run()}>+ Above</TextBtn>
+            <TextBtn label="Add row below" onClick={() => c().addRowAfter().run()}>+ Below</TextBtn>
+            <TextBtn label="Delete row" disabled={!s.canDeleteRow} onClick={() => c().deleteRow().run()}>Delete</TextBtn>
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="text-ink-muted">Column:</span>
+            <TextBtn label="Add column left" onClick={() => c().addColumnBefore().run()}>+ Left</TextBtn>
+            <TextBtn label="Add column right" onClick={() => c().addColumnAfter().run()}>+ Right</TextBtn>
+            <TextBtn label="Delete column" disabled={!s.canDeleteColumn} onClick={() => c().deleteColumn().run()}>Delete</TextBtn>
+          </span>
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" className="size-4 accent-brand-600" checked={s.headerRow} onChange={() => c().toggleHeaderRow().run()} />
+            First row is a heading
+          </label>
+          <TextBtn label="Delete table" danger onClick={() => c().deleteTable().run()}><Trash2 className="size-3.5" aria-hidden /> Delete table</TextBtn>
+        </div>
+      )}
     </div>
   );
+}
+
+/** True when every cell in the first row of the table around the cursor is a heading cell. */
+function hasHeaderRow(editor: Editor) {
+  const { $from } = editor.state.selection;
+  for (let d = $from.depth; d > 0; d--) {
+    const node = $from.node(d);
+    if (node.type.name === 'table') return !!node.firstChild?.children.every((cell) => cell.type.name === 'tableHeader');
+  }
+  return false;
 }
 
 function Footer({ editor }: { editor: Editor }) {
@@ -163,6 +199,22 @@ function Btn({ label, active, disabled, onClick, children }: { label: string; ac
       onMouseDown={(e) => e.preventDefault()} // keep the text selection
       onClick={onClick}
       className={cn('grid size-[30px] place-items-center rounded-md text-ink transition [&_svg]:size-4', active ? 'bg-brand-600 text-white' : 'hover:bg-sand-100', disabled && 'cursor-not-allowed opacity-40 hover:bg-transparent')}
+    >
+      {children}
+    </button>
+  );
+}
+
+function TextBtn({ label, danger, disabled, onClick, children }: { label: string; danger?: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      disabled={disabled}
+      onMouseDown={(e) => e.preventDefault()} // keep the cursor in the table
+      onClick={onClick}
+      className={cn('inline-flex h-8 items-center gap-1 rounded-md px-2 font-medium transition', danger ? 'text-danger hover:bg-danger/10' : 'text-ink hover:bg-sand-100', disabled && 'cursor-not-allowed opacity-40 hover:bg-transparent')}
     >
       {children}
     </button>
