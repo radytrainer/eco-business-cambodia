@@ -6,12 +6,12 @@
  *   - Passerelles Numériques Cambodia (PNC) — development partner (renamed from "Passerelles Numériques", 2026-12-14).
  * And, under "Proudly supported by" (kind SPONSOR, 2026-12-14): Only One Planet Cambodia,
  * Ministry of Economy and Finance, Khmer Enterprise.
- * Logos live in apps/web/public/attribution. Every change is written to the audit log.
+ * Logos live in apps/web/public/attribution.
  * Idempotent: running it again updates the same rows.
  *
  * Usage (from apps/api): npx dotenv -e ../../.env -- npx ts-node src/cli/set-partner-logos.ts
  */
-import { PrismaClient, type Prisma } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 const NOTE = 'Logo supplied by the project lead on 2026-12-13 for partner attribution; file the written confirmation with checklist A7.';
@@ -29,9 +29,6 @@ const SUPPORTERS = [
 ];
 const SUPPORTER_NOTE = 'Logo supplied by the project lead on 2026-12-14 for "Proudly supported by"; file the written permission to use it (government emblems usually need one).';
 
-async function audit(tx: Prisma.TransactionClient, action: string, entityId: string, before: unknown, after: unknown) {
-  await tx.auditLog.create({ data: { action, entityType: 'partner', entityId, before: before as Prisma.InputJsonValue, after: after as Prisma.InputJsonValue, userAgent: 'cli/set-partner-logos' } });
-}
 
 async function main() {
   await prisma.$transaction(async (tx) => {
@@ -40,17 +37,14 @@ async function main() {
     if (!owner) throw new Error('Original owner attribution row not found');
     const ownerData = { logoUrl: '/attribution/eco-business-cambodia.png', logoMediaId: null, roleEn: 'Original platform', roleKm: 'វេទិកាដើម', sortOrder: 0, isActive: true };
     await tx.partner.update({ where: { id: owner.id }, data: ownerData });
-    await audit(tx, 'partner.update', owner.id, { logoUrl: owner.logoUrl, roleEn: owner.roleEn }, ownerData);
 
     for (const { formerName, ...p } of PARTNERS as ((typeof PARTNERS)[number] & { formerName?: string })[]) {
       const existing = await tx.partner.findFirst({ where: { name: { in: [p.name, ...(formerName ? [formerName] : [])] } } });
       const data = { ...p, kind: 'PARTNER' as const, isActive: true, permissionStatus: 'LICENSED' as const, notes: NOTE };
       if (existing) {
         await tx.partner.update({ where: { id: existing.id }, data });
-        await audit(tx, 'partner.update', existing.id, { logoUrl: existing.logoUrl, roleEn: existing.roleEn }, data);
       } else {
-        const created = await tx.partner.create({ data });
-        await audit(tx, 'partner.create', created.id, null, data);
+        await tx.partner.create({ data });
       }
     }
     for (const p of SUPPORTERS) {
@@ -58,10 +52,8 @@ async function main() {
       const data = { ...p, kind: 'SPONSOR' as const, isActive: true, permissionStatus: 'PERMISSION_NEEDED' as const, notes: SUPPORTER_NOTE };
       if (existing) {
         await tx.partner.update({ where: { id: existing.id }, data: { logoUrl: p.logoUrl, sortOrder: p.sortOrder, isActive: true } });
-        await audit(tx, 'partner.update', existing.id, { logoUrl: existing.logoUrl }, { logoUrl: p.logoUrl });
       } else {
-        const created = await tx.partner.create({ data });
-        await audit(tx, 'partner.create', created.id, null, data);
+        await tx.partner.create({ data });
       }
     }
   });

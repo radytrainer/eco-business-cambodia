@@ -59,6 +59,7 @@ Interactive OpenAPI docs are at **`/api/docs`** when the API is running. They ar
 | Area | Endpoints | Permission |
 |---|---|---|
 | Overview | GET `/admin/overview` | `business.review` |
+| Visitors (Google Analytics) | GET `/admin/visitors` | `analytics.read` |
 | Eco-actions | GET/POST `/admin/eco-actions`; PATCH/DELETE `/admin/eco-actions/:id` | `taxonomy.manage` |
 | Businesses | GET `/admin/businesses`; POST `:id/review`, `:id/verify`; PATCH `:id/feature`; DELETE `:id` | `business.review`, `business.verify`, `business.feature`, `business.delete.any` |
 | Moderation | GET `/admin/change-requests`, `/admin/claims`, `/admin/reports`; POST `…/:id/decision`; PATCH `/admin/reports/:id` | `business.review`, `report.moderate` |
@@ -68,7 +69,6 @@ Interactive OpenAPI docs are at **`/api/docs`** when the API is running. They ar
 | Calculators | GET `/admin/calculators`; PATCH `:slug`; POST `:slug/coefficients` (new version) | `calculator.manage` |
 | Attribution | CRUD `/admin/partners`; PUT `/admin/settings` | `partner.manage` (locked rows also need `attribution.manage`), `settings.manage` |
 | Media | GET/PATCH `/admin/media` | `media.manage` |
-| Audit | GET `/admin/audit-logs` | `audit.read` |
 | Export | GET `/admin/export/:entity?format=csv\|xlsx` (`businesses`, `users`, `reports`) | `export.data` |
 
 Every permission is checked on the server. The web and mobile apps only hide controls for convenience.

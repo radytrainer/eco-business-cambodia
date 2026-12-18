@@ -6,12 +6,11 @@ import { randomBytes } from 'crypto';
 import { CALCULATORS, defaultCoefficients, defaultMethodologyEn, getCalculator, runCalculator } from '@eco/calculators';
 import { PERMISSIONS, type CalculatorDto, type Locale } from '@eco/shared-types';
 import { calculatorComputeSchema, calculatorCoefficientsSchema, calculatorMetaUpdateSchema, localeSchema, z } from '@eco/validation';
-import { CurrentUser, Public, ReqCtx, RequirePermissions } from '../common/decorators';
+import { CurrentUser, Public, RequirePermissions } from '../common/decorators';
 import { ApiZodBody, ZBody, ZQuery } from '../common/pipes/zod.pipe';
-import type { AuthUser, RequestContext } from '../common/request-context';
+import type { AuthUser } from '../common/request-context';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
-import { AuditService } from '../audit/audit.service';
 
 const localeQ = z.object({ locale: localeSchema.default('en') });
 
@@ -21,7 +20,6 @@ export class CalculatorsController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
-    private readonly audit: AuditService,
   ) {}
 
   private async load(slug: string) {
@@ -106,9 +104,8 @@ export class CalculatorsController {
   @RequirePermissions(PERMISSIONS.CALCULATOR_MANAGE)
   @Patch('admin/calculators/:slug')
   @ApiZodBody(calculatorMetaUpdateSchema)
-  async updateMeta(@Param('slug') slug: string, @ZBody(calculatorMetaUpdateSchema) b: z.output<typeof calculatorMetaUpdateSchema>, @ReqCtx() ctx: RequestContext) {
+  async updateMeta(@Param('slug') slug: string, @ZBody(calculatorMetaUpdateSchema) b: z.output<typeof calculatorMetaUpdateSchema>) {
     const c = await this.prisma.calculator.update({ where: { slug }, data: b });
-    await this.audit.log(ctx, { action: 'calculator.update', entityType: 'calculator', entityId: c.id, after: b });
     await this.redis.delPrefix('calc:');
     return c;
   }
@@ -118,7 +115,7 @@ export class CalculatorsController {
   @RequirePermissions(PERMISSIONS.CALCULATOR_MANAGE)
   @Post('admin/calculators/:slug/coefficients')
   @ApiZodBody(calculatorCoefficientsSchema)
-  async newVersion(@Param('slug') slug: string, @ZBody(calculatorCoefficientsSchema) b: z.output<typeof calculatorCoefficientsSchema>, @CurrentUser() user: AuthUser, @ReqCtx() ctx: RequestContext) {
+  async newVersion(@Param('slug') slug: string, @ZBody(calculatorCoefficientsSchema) b: z.output<typeof calculatorCoefficientsSchema>, @CurrentUser() user: AuthUser) {
     const def = getCalculator(slug);
     if (!def) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Calculator not found' });
     const unknown = Object.keys(b.coefficients).filter((k) => !def.coefficients.some((c) => c.key === k));
@@ -132,7 +129,6 @@ export class CalculatorsController {
         data: { calculatorId: c.id, version: (last?.version ?? 0) + 1, values: merged, sources: b.sources as Prisma.InputJsonValue, isActive: true, createdById: user.id },
       });
     });
-    await this.audit.log(ctx, { action: 'calculator.coefficients', entityType: 'calculator', entityId: c.id, after: { version: set.version, values: set.values } });
     await this.redis.delPrefix('calc:');
     return set;
   }

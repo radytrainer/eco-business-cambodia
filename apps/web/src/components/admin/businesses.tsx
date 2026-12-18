@@ -55,7 +55,7 @@ export function AdminBusinesses() {
 
   return (
     <>
-      <AdminHeader title="Businesses" description="Review, verify, feature and archive listings. Every action is recorded in the audit log." />
+      <AdminHeader title="Businesses" description="Review, verify, feature and archive listings." />
       <div className="mb-4 flex flex-wrap gap-3">
         <SearchInput value={q} onChange={setQ} placeholder="Search name or slug" />
         <Select value={status} onChange={(e) => setStatus(e.target.value as BusinessStatus | '')} aria-label="Status" className="w-auto">

@@ -3,7 +3,7 @@
  * Token storage is injected so each platform can use its own secure mechanism.
  */
 import type {
-  AdminOverviewDto,
+  AdminOverviewDto, AdminVisitorsDto,
   ApiErrorBody,
   ApiSuccess,
   EcoActionDto,
@@ -231,6 +231,7 @@ export function createApiClient(opts: ApiClientOptions) {
     },
     admin: {
       overview: () => get<AdminOverviewDto>('/admin/overview'),
+      visitors: () => get<AdminVisitorsDto>('/admin/visitors'),
       review: (id: string, b: ReviewDecisionInput) => send('POST', `/admin/businesses/${id}/review`, b),
     },
   };

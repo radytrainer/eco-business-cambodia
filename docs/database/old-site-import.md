@@ -77,11 +77,11 @@ To undo the import in a development database, delete the businesses and articles
 | We offer reusable delivery containers | We provide reusable delivery containers |
 | Cans/cardboard given to Edjai, Cans/cardboard sold to Edjai | Cans and cardboard sent for recycling |
 
-Merged items are hidden (not deleted), business links were moved without duplicates, and every change is in the audit log (`eco_action.merge`, `eco_action.rename`) with the business ids, so it can be reversed. The importer maps these names to the kept items. Pairs that look alike but mean different things were kept, e.g. "No straws" vs "No plastic straws" and "We discourage" vs "We do not allow single-use plastics".
+Merged items are hidden (not deleted) and business links were moved without duplicates. The importer maps these names to the kept items. Pairs that look alike but mean different things were kept, e.g. "No straws" vs "No plastic straws" and "We discourage" vs "We do not allow single-use plastics".
 
 ### Plastic group split (2026-12-12)
 
-The 39-item "Plastic reduction" group was split (migration `20261213170000_eco_action_plastic_split`, items moved by `merge-eco-actions.ts`, logged as `eco_action.regroup`):
+The 39-item "Plastic reduction" group was split (migration `20261213170000_eco_action_plastic_split`, items moved by `merge-eco-actions.ts`):
 
 | Group | Key | What goes there |
 |---|---|---|
@@ -104,8 +104,7 @@ The first import matched listings to each other by a simplified name: text in br
   - gives the Tela and other battery listings their station names and their own records;
   - creates *Friends n' Stuff Siem Reap* (kept Submitted, location approximate);
   - merges a battery point within 100 m of a listing with the same name into that listing (categories added, the duplicate archived);
-  - removes 2 left-over demo migration records;
-  - writes every change to the audit log.
+  - removes 2 left-over demo migration records.
 - The migration check now accepts records whose note starts with "Merged into", because those records point to the listing they were merged into on purpose.
 
 Run it locally with `pnpm --filter @eco/api repair:merged-listings [--commit]`; on the server with `docker compose exec api node dist/cli/repair-merged-listings.js [--commit]`. Take a database backup first.

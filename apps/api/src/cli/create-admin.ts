@@ -61,7 +61,6 @@ async function main() {
     });
     await tx.userRole.createMany({ data: roles.map((r) => ({ userId: user.id, roleId: r.id })), skipDuplicates: true });
     await tx.refreshToken.deleteMany({ where: { userId: user.id } }); // a new password signs out old sessions
-    await tx.auditLog.create({ data: { action: 'user.create_admin', entityType: 'user', entityId: user.id, after: { email: user.email, roles: ['SUPER_ADMIN'] }, userAgent: 'cli/create-admin' } });
   });
   console.log(`Super admin ready: ${email.toLowerCase()}`);
 }

@@ -65,7 +65,6 @@ export const PERMISSIONS = {
   PARTNER_MANAGE: 'partner.manage',
   ATTRIBUTION_MANAGE: 'attribution.manage',
   SETTINGS_MANAGE: 'settings.manage',
-  AUDIT_READ: 'audit.read',
   ANALYTICS_READ: 'analytics.read',
   EXPORT_DATA: 'export.data',
 } as const;
@@ -319,6 +318,21 @@ export interface CalculatorDto {
   coefficients: Record<string, number>;
   sources: { key: string; label: string; url?: string; year?: number }[];
 }
+/** Visitor numbers from Google Analytics ("active users"). */
+export type AdminVisitorsDto =
+  | { status: 'not_configured' | 'error' }
+  | {
+      status: 'ok';
+      /** Last 30 minutes */
+      activeNow: number;
+      today: number;
+      last7Days: number;
+      last30Days: number;
+      byDay: { date: string; count: number }[];
+      /** `web`, `Android` or `iOS`, last 30 days */
+      byPlatform: { platform: string; count: number }[];
+    };
+
 export interface AdminOverviewDto {
   totals: {
     businesses: number;

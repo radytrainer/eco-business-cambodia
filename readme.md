@@ -728,3 +728,118 @@ Start by analyzing the existing website and producing a comprehensive requiremen
 Do not begin coding until the requirements, ownership constraints, system architecture, database design, and UI/UX plan have been reviewed and approved.
 
 After each phase, provide a progress report, completed tasks, outstanding issues, and the next implementation plan.
+
+# 18. SETUP GUIDE: VISITOR NUMBERS (GOOGLE ANALYTICS)
+
+This connects Google Analytics so that **Admin → Overview → Visitors** shows how many people use the website and the Android app. Until it is set up, the page says "Google Analytics is not connected yet" and nothing is sent to Google.
+
+Do Parts A to D for the website. Part E, the Android app, is optional and can be done later.
+
+**You need:** a Google account, access to the server, and (for Part E) the Expo account `radypltv`.
+
+You will collect three values:
+
+| Setting in `.env` | What it looks like | Found in |
+|---|---|---|
+| `NEXT_PUBLIC_GA_ID` | `G-XXXXXXXXXX` | Part A |
+| `GA_PROPERTY_ID` | numbers only, e.g. `123456789` | Part A |
+| `GA_SERVICE_ACCOUNT_KEY_BASE64` | one very long line of text (**secret**) | Part B |
+
+## Part A. Create the Google Analytics property
+
+1. Open <https://analytics.google.com> and sign in.
+2. Click **Admin** (gear icon) → **Create** → **Property**. Name it `Eco Business Cambodia` and choose the Cambodia time zone.
+3. When asked for a platform, choose **Web**. Enter the website address and create the stream.
+4. Copy the **Measurement ID** (starts with `G-`). This is `NEXT_PUBLIC_GA_ID`.
+5. On the same page, click the gear icon next to **Enhanced measurement**. Under **Page views**, open **Show advanced settings** and turn off **Page changes based on browser history events**. Otherwise page views are counted twice.
+6. Go to **Admin → Property details** and copy the **Property ID** (numbers only). This is `GA_PROPERTY_ID`.
+
+## Part B. Create the key that lets our API read the numbers
+
+1. Open <https://console.cloud.google.com> and create a project, or choose an existing one.
+2. Search for **Google Analytics Data API**, open it and click **Enable**.
+3. Go to **IAM & Admin → Service accounts → Create service account**. Name it `analytics-reader`. It does not need any roles.
+4. Copy the service account's email address (it ends with `.iam.gserviceaccount.com`).
+5. Open the service account → **Keys** → **Add key** → **Create new key** → **JSON**. A file downloads. Keep it **outside** the project folder.
+6. Go back to Google Analytics → **Admin → Property access management** → **+** → **Add users**. Paste the email from step 4 and choose the **Viewer** role.
+7. Convert the file to one line. In PowerShell, change the path to your file and run:
+
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\to\key.json")) | Set-Clipboard
+   ```
+
+   The value is now on your clipboard. This is `GA_SERVICE_ACCOUNT_KEY_BASE64`.
+
+> **Keep the key secret.** Never commit it to Git, email it or paste it into a chat. If it leaks, delete it in Google Cloud and create a new one.
+
+## Part C. Test on your own computer
+
+1. Open `.env` in the project folder and add these lines with your values (no spaces around `=`):
+
+   ```bash
+   GA_PROPERTY_ID=123456789
+   GA_SERVICE_ACCOUNT_KEY_BASE64=paste-the-long-line-here
+   ```
+
+2. Stop the app (`Ctrl+C`) and start it again with `pnpm dev`.
+3. Log in as an administrator and open <http://localhost:3000/en/admin>. The **Visitors** section should show numbers. Zeros are normal before the website is sending data.
+
+Your own visits to `localhost` are not counted.
+
+## Part D. Turn it on for the live website
+
+1. On the server, open `.env` in the project folder and add all three lines:
+
+   ```bash
+   NEXT_PUBLIC_GA_ID=G-XXXXXXXXXX
+   GA_PROPERTY_ID=123456789
+   GA_SERVICE_ACCOUNT_KEY_BASE64=paste-the-long-line-here
+   ```
+
+2. Rebuild and restart. The rebuild is required because the `G-` value is built into the website:
+
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile app up -d --build
+   ```
+
+3. Open the live website in a browser without an ad blocker and visit two or three public pages.
+4. Wait about 5 minutes, then open **Admin → Overview**. **Active now** should be at least 1. Daily numbers can take 24 to 48 hours to settle.
+
+## Part E. Count Android app visitors (optional)
+
+1. Open <https://console.firebase.google.com> and add Firebase to the **same** Google Cloud project as in Part B.
+2. Go to **Project settings → Integrations → Google Analytics** and link the **existing** property from Part A. With a different property, app visitors will not appear in our Overview.
+3. Go to **Project settings → General → Add app → Android**. Enter the package name `com.ecobusinesscambodia.app`.
+4. Download `google-services.json` and put it in the `apps/mobile` folder. Git ignores this file.
+5. Upload the file to Expo and build a new app:
+
+   ```bash
+   cd apps/mobile
+   npx eas-cli@latest login
+   npx eas-cli@latest env:create --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --environment preview --environment production --visibility secret
+   npx eas-cli@latest build --platform android --profile preview
+   ```
+
+6. Install the new build on a phone and open a few screens. Once app data arrives, the Overview shows a **Website and app** chart.
+
+Only people who install the new build are counted. The iPhone app is not counted yet.
+
+## If something does not work
+
+| What you see | What to do |
+|---|---|
+| "Google Analytics is not connected yet" | `GA_PROPERTY_ID` or `GA_SERVICE_ACCOUNT_KEY_BASE64` is empty, or the API was not restarted. |
+| "Visitor numbers could not be loaded" | Look for `Google Analytics:` in the API log. Error 403 usually means Part B step 2 or step 6 was missed. |
+| "must be the numeric property ID" in the API log | You used the `G-` value for `GA_PROPERTY_ID`. Use the number from Part A step 6. |
+| "is not a base64-encoded service account JSON key" in the API log | Repeat Part B step 7 and paste the whole line. |
+| Numbers load but always stay at 0 | Check that `NEXT_PUBLIC_GA_ID` is set on the server and that you rebuilt with `--build`. Turn off your ad blocker when testing. |
+
+To read the API log on the server:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile app logs api --tail 100
+```
+
+**Privacy:** Google Analytics uses cookies. Mention it in the website's privacy information, and ask visitors for consent where the law requires it (for example in the EU).
+
+More technical details: [docs/deployment/google-analytics.md](docs/deployment/google-analytics.md).

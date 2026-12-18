@@ -457,13 +457,6 @@ export const adminUserUpdateSchema = z.object({
   status: z.enum(['ACTIVE', 'SUSPENDED']).optional(),
 });
 
-export const auditQuerySchema = paginationQuerySchema.extend({
-  entityType: z.string().max(60).optional(),
-  entityId: z.string().max(60).optional(),
-  actorId: idSchema.optional(),
-  action: z.string().max(60).optional(),
-});
-
 // ---------- calculators ----------
 export const calculatorComputeSchema = z.object({
   inputs: z.record(z.string(), z.number().min(0).max(1_000_000)),

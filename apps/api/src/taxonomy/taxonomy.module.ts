@@ -3,12 +3,10 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
 import { PERMISSIONS, type CategoryDto, type ProvinceDto } from '@eco/shared-types';
 import { categoryUpsertSchema, districtUpsertSchema, ecoActionUpsertSchema, patchOf, provinceUpsertSchema, taxonomyItemUpsertSchema, z } from '@eco/validation';
-import { Public, ReqCtx, RequirePermissions } from '../common/decorators';
+import { Public, RequirePermissions } from '../common/decorators';
 import { ApiZodBody, ZBody, ZQuery } from '../common/pipes/zod.pipe';
-import type { RequestContext } from '../common/request-context';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
-import { AuditService } from '../audit/audit.service';
 
 const CACHE = 'tax:';
 const districtQuerySchema = z.object({ province: z.string().trim().max(80).optional() });
@@ -19,12 +17,10 @@ export class TaxonomyController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
-    private readonly audit: AuditService,
   ) {}
 
-  private async changed(ctx: RequestContext, action: string, entityType: string, entityId: string, after?: unknown) {
+  private async changed() {
     await this.redis.delPrefix(CACHE);
-    await this.audit.log(ctx, { action, entityType, entityId, after });
   }
 
   // ---------------- public reads (cached)
@@ -104,9 +100,9 @@ export class TaxonomyController {
   @RequirePermissions(PERMISSIONS.TAXONOMY_MANAGE)
   @Post('admin/categories')
   @ApiZodBody(categoryUpsertSchema)
-  async createCategory(@ZBody(categoryUpsertSchema) b: z.output<typeof categoryUpsertSchema>, @ReqCtx() ctx: RequestContext) {
+  async createCategory(@ZBody(categoryUpsertSchema) b: z.output<typeof categoryUpsertSchema>) {
     const c = await this.prisma.category.create({ data: b });
-    await this.changed(ctx, 'category.create', 'category', c.id, b);
+    await this.changed();
     return c;
   }
 
@@ -114,21 +110,21 @@ export class TaxonomyController {
   @RequirePermissions(PERMISSIONS.TAXONOMY_MANAGE)
   @Patch('admin/categories/:id')
   @ApiZodBody(patchOf(categoryUpsertSchema))
-  async updateCategory(@Param('id', ParseUUIDPipe) id: string, @ZBody(patchOf(categoryUpsertSchema)) b: Partial<z.output<typeof categoryUpsertSchema>>, @ReqCtx() ctx: RequestContext) {
+  async updateCategory(@Param('id', ParseUUIDPipe) id: string, @ZBody(patchOf(categoryUpsertSchema)) b: Partial<z.output<typeof categoryUpsertSchema>>) {
     const c = await this.prisma.category.update({ where: { id }, data: b });
-    await this.changed(ctx, 'category.update', 'category', id, b);
+    await this.changed();
     return c;
   }
 
   @ApiBearerAuth()
   @RequirePermissions(PERMISSIONS.TAXONOMY_MANAGE)
   @Delete('admin/categories/:id')
-  async deleteCategory(@Param('id', ParseUUIDPipe) id: string, @ReqCtx() ctx: RequestContext) {
+  async deleteCategory(@Param('id', ParseUUIDPipe) id: string) {
     // Categories in use are deactivated rather than deleted (FK Restrict protects primary categories).
     const used = await this.prisma.business.count({ where: { OR: [{ primaryCategoryId: id }, { categories: { some: { categoryId: id } } }] } });
     if (used) await this.prisma.category.update({ where: { id }, data: { isActive: false } });
     else await this.prisma.category.delete({ where: { id } });
-    await this.changed(ctx, used ? 'category.deactivate' : 'category.delete', 'category', id);
+    await this.changed();
     return { ok: true, deactivated: used > 0 };
   }
 
@@ -136,18 +132,18 @@ export class TaxonomyController {
   @RequirePermissions(PERMISSIONS.TAXONOMY_MANAGE)
   @Post('admin/provinces')
   @ApiZodBody(provinceUpsertSchema)
-  async createProvince(@ZBody(provinceUpsertSchema) b: z.output<typeof provinceUpsertSchema>, @ReqCtx() ctx: RequestContext) {
+  async createProvince(@ZBody(provinceUpsertSchema) b: z.output<typeof provinceUpsertSchema>) {
     const p = await this.prisma.province.create({ data: b });
-    await this.changed(ctx, 'province.create', 'province', p.id, b);
+    await this.changed();
     return p;
   }
 
   @ApiBearerAuth()
   @RequirePermissions(PERMISSIONS.TAXONOMY_MANAGE)
   @Patch('admin/provinces/:id')
-  async updateProvince(@Param('id', ParseUUIDPipe) id: string, @ZBody(provinceUpsertSchema.partial()) b: Partial<z.output<typeof provinceUpsertSchema>>, @ReqCtx() ctx: RequestContext) {
+  async updateProvince(@Param('id', ParseUUIDPipe) id: string, @ZBody(provinceUpsertSchema.partial()) b: Partial<z.output<typeof provinceUpsertSchema>>) {
     const p = await this.prisma.province.update({ where: { id }, data: b });
-    await this.changed(ctx, 'province.update', 'province', id, b);
+    await this.changed();
     return p;
   }
 
@@ -155,18 +151,18 @@ export class TaxonomyController {
   @RequirePermissions(PERMISSIONS.TAXONOMY_MANAGE)
   @Post('admin/districts')
   @ApiZodBody(districtUpsertSchema)
-  async createDistrict(@ZBody(districtUpsertSchema) b: z.output<typeof districtUpsertSchema>, @ReqCtx() ctx: RequestContext) {
+  async createDistrict(@ZBody(districtUpsertSchema) b: z.output<typeof districtUpsertSchema>) {
     const d = await this.prisma.district.create({ data: b });
-    await this.changed(ctx, 'district.create', 'district', d.id, b);
+    await this.changed();
     return d;
   }
 
   @ApiBearerAuth()
   @RequirePermissions(PERMISSIONS.TAXONOMY_MANAGE)
   @Patch('admin/districts/:id')
-  async updateDistrict(@Param('id', ParseUUIDPipe) id: string, @ZBody(districtUpsertSchema.partial()) b: Partial<z.output<typeof districtUpsertSchema>>, @ReqCtx() ctx: RequestContext) {
+  async updateDistrict(@Param('id', ParseUUIDPipe) id: string, @ZBody(districtUpsertSchema.partial()) b: Partial<z.output<typeof districtUpsertSchema>>) {
     const d = await this.prisma.district.update({ where: { id }, data: b });
-    await this.changed(ctx, 'district.update', 'district', id, b);
+    await this.changed();
     return d;
   }
 
@@ -174,27 +170,27 @@ export class TaxonomyController {
   @RequirePermissions(PERMISSIONS.TAXONOMY_MANAGE)
   @Post('admin/services')
   @ApiZodBody(taxonomyItemUpsertSchema)
-  async createService(@ZBody(taxonomyItemUpsertSchema) b: z.output<typeof taxonomyItemUpsertSchema>, @ReqCtx() ctx: RequestContext) {
+  async createService(@ZBody(taxonomyItemUpsertSchema) b: z.output<typeof taxonomyItemUpsertSchema>) {
     const s = await this.prisma.service.create({ data: b });
-    await this.changed(ctx, 'service.create', 'service', s.id, b);
+    await this.changed();
     return s;
   }
 
   @ApiBearerAuth()
   @RequirePermissions(PERMISSIONS.TAXONOMY_MANAGE)
   @Patch('admin/services/:id')
-  async updateService(@Param('id', ParseUUIDPipe) id: string, @ZBody(taxonomyItemUpsertSchema.partial()) b: Partial<z.output<typeof taxonomyItemUpsertSchema>>, @ReqCtx() ctx: RequestContext) {
+  async updateService(@Param('id', ParseUUIDPipe) id: string, @ZBody(taxonomyItemUpsertSchema.partial()) b: Partial<z.output<typeof taxonomyItemUpsertSchema>>) {
     const s = await this.prisma.service.update({ where: { id }, data: b });
-    await this.changed(ctx, 'service.update', 'service', id, b);
+    await this.changed();
     return s;
   }
 
   @ApiBearerAuth()
   @RequirePermissions(PERMISSIONS.TAXONOMY_MANAGE)
   @Delete('admin/services/:id')
-  async deleteService(@Param('id', ParseUUIDPipe) id: string, @ReqCtx() ctx: RequestContext) {
+  async deleteService(@Param('id', ParseUUIDPipe) id: string) {
     await this.prisma.service.delete({ where: { id } });
-    await this.changed(ctx, 'service.delete', 'service', id);
+    await this.changed();
     return { ok: true };
   }
 
@@ -202,27 +198,27 @@ export class TaxonomyController {
   @RequirePermissions(PERMISSIONS.TAXONOMY_MANAGE)
   @Post('admin/materials')
   @ApiZodBody(taxonomyItemUpsertSchema)
-  async createMaterial(@ZBody(taxonomyItemUpsertSchema) b: z.output<typeof taxonomyItemUpsertSchema>, @ReqCtx() ctx: RequestContext) {
+  async createMaterial(@ZBody(taxonomyItemUpsertSchema) b: z.output<typeof taxonomyItemUpsertSchema>) {
     const m = await this.prisma.recyclableMaterial.create({ data: b });
-    await this.changed(ctx, 'material.create', 'material', m.id, b);
+    await this.changed();
     return m;
   }
 
   @ApiBearerAuth()
   @RequirePermissions(PERMISSIONS.TAXONOMY_MANAGE)
   @Patch('admin/materials/:id')
-  async updateMaterial(@Param('id', ParseUUIDPipe) id: string, @ZBody(taxonomyItemUpsertSchema.partial()) b: Partial<z.output<typeof taxonomyItemUpsertSchema>>, @ReqCtx() ctx: RequestContext) {
+  async updateMaterial(@Param('id', ParseUUIDPipe) id: string, @ZBody(taxonomyItemUpsertSchema.partial()) b: Partial<z.output<typeof taxonomyItemUpsertSchema>>) {
     const m = await this.prisma.recyclableMaterial.update({ where: { id }, data: b });
-    await this.changed(ctx, 'material.update', 'material', id, b);
+    await this.changed();
     return m;
   }
 
   @ApiBearerAuth()
   @RequirePermissions(PERMISSIONS.TAXONOMY_MANAGE)
   @Delete('admin/materials/:id')
-  async deleteMaterial(@Param('id', ParseUUIDPipe) id: string, @ReqCtx() ctx: RequestContext) {
+  async deleteMaterial(@Param('id', ParseUUIDPipe) id: string) {
     await this.prisma.recyclableMaterial.delete({ where: { id } });
-    await this.changed(ctx, 'material.delete', 'material', id);
+    await this.changed();
     return { ok: true };
   }
 
@@ -237,27 +233,27 @@ export class TaxonomyController {
   @RequirePermissions(PERMISSIONS.TAXONOMY_MANAGE)
   @Post('admin/eco-actions')
   @ApiZodBody(ecoActionUpsertSchema)
-  async createEcoAction(@ZBody(ecoActionUpsertSchema) b: z.output<typeof ecoActionUpsertSchema>, @ReqCtx() ctx: RequestContext) {
+  async createEcoAction(@ZBody(ecoActionUpsertSchema) b: z.output<typeof ecoActionUpsertSchema>) {
     const e = await this.prisma.ecoAction.create({ data: b });
-    await this.changed(ctx, 'ecoAction.create', 'ecoAction', e.id, b);
+    await this.changed();
     return e;
   }
 
   @ApiBearerAuth()
   @RequirePermissions(PERMISSIONS.TAXONOMY_MANAGE)
   @Patch('admin/eco-actions/:id')
-  async updateEcoAction(@Param('id', ParseUUIDPipe) id: string, @ZBody(patchOf(ecoActionUpsertSchema)) b: Partial<z.output<typeof ecoActionUpsertSchema>>, @ReqCtx() ctx: RequestContext) {
+  async updateEcoAction(@Param('id', ParseUUIDPipe) id: string, @ZBody(patchOf(ecoActionUpsertSchema)) b: Partial<z.output<typeof ecoActionUpsertSchema>>) {
     const e = await this.prisma.ecoAction.update({ where: { id }, data: b });
-    await this.changed(ctx, 'ecoAction.update', 'ecoAction', id, b);
+    await this.changed();
     return e;
   }
 
   @ApiBearerAuth()
   @RequirePermissions(PERMISSIONS.TAXONOMY_MANAGE)
   @Delete('admin/eco-actions/:id')
-  async deleteEcoAction(@Param('id', ParseUUIDPipe) id: string, @ReqCtx() ctx: RequestContext) {
+  async deleteEcoAction(@Param('id', ParseUUIDPipe) id: string) {
     await this.prisma.ecoAction.delete({ where: { id } });
-    await this.changed(ctx, 'ecoAction.delete', 'ecoAction', id);
+    await this.changed();
     return { ok: true };
   }
 }

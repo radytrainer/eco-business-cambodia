@@ -28,9 +28,9 @@ The suite covers:
   - an admin cannot grant ADMIN or SUPER_ADMIN;
   - the locked owner-attribution row cannot be edited without `attribution.manage`.
 - **Business lifecycle:** create draft → submit → moderator approves → public → owner edit becomes a change request → approve → search finds it.
-- **Data integrity:** the audit log is append-only (a database trigger rejects `UPDATE`/`DELETE`). Validation errors return the standard error envelope.
+- **Data integrity:** validation errors return the standard error envelope.
 - **Community features:** guest reports and favourites.
-- **Map pins for imported listings:** a normal user gets 403; a pin outside Cambodia gets 400; "save & publish" makes the listing public, rewrites the migration note and writes two audit entries; publishing again gets 409.
+- **Map pins for imported listings:** a normal user gets 403; a pin outside Cambodia gets 400; "save & publish" makes the listing public, and rewrites the migration note; publishing again gets 409.
 - **Uploads:** a JPEG is stored as WebP with the EXIF data (including GPS) removed; SVG and a PHP file renamed `.jpg` are refused (`UNSUPPORTED_MEDIA_TYPE`); a broken JPEG is refused (`INVALID_IMAGE`). The file type is read from the file's first bytes, not from its name or the browser.
 - **Excel export** returns a real `.xlsx` (zip) file.
 - **Login lockout:** after 10 wrong passwords in 15 minutes an account answers 429 `TOO_MANY_ATTEMPTS` even from new IP addresses; a password reset unlocks it.
@@ -92,7 +92,7 @@ A production server should do better (compiled code, no dev tools running); run 
 ## Security review (2026-12-14)
 
 - **Fixed:** uploaded files are recognised by their first bytes (`media/sniff-image.ts`), which removed the `file-type` package; `sharp` upgraded to 0.35; `exceljs` and `effect` dependencies pinned to fixed versions (`pnpm-workspace.yaml` overrides); a Content Security Policy on the web app; per-account login lockout on top of the per-IP rate limit.
-- **Already in place and re-checked:** argon2id passwords, refresh-token rotation with reuse detection, httpOnly cookies, role and permission guards on every admin route, HTML sanitising of articles, append-only audit log, private media bucket.
+- **Already in place and re-checked:** argon2id passwords, refresh-token rotation with reuse detection, httpOnly cookies, role and permission guards on every admin route, HTML sanitising of articles, private media bucket.
 - **`pnpm audit --prod`:** 13 → 6 advisories. The 6 left are in build and test tools (`deepmerge-ts` in the Prisma config loader, `glob` / `minimatch` in Jest and in the zip library), not in code that handles requests. Check again at each release.
 - The 404 page answers HTTP 200 (Next.js streams the page before it knows) but carries `noindex`, so search engines do not index it.
 

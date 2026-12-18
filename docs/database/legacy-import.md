@@ -49,7 +49,6 @@ In AWS, run the compiled script as a one-off ECS task with the API image: `node 
 
 - A business with English (and Khmer, if present) translations, categories and opening hours, plus provenance fields: `sourceSystem`, `sourceId` and `attributionText`.
 - A `migration_records` row with the permission status, licence, original author and the admin who ran the import.
-- An append-only audit log entry, `migration.import`.
 
 Running the same file again skips records that are already in `migration_records`. Category counts on the public site are cached for up to 5 minutes.
 

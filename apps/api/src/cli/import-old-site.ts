@@ -564,7 +564,6 @@ async function createBusiness(ctx: Ctx, b: BizInput) {
     });
     entry.id = biz.id;
     await ctx.record(tx, b.sourceTable, b.rec.id, 'business', biz.id, b.nameEn, approximate ? 'Location approximate (province centre): set the exact pin before publishing.' : pin ? `Location from the old Google map (${pin.folder})` : 'Location from the listing’s Google Maps link');
-    await tx.auditLog.create({ data: { actorId: o.actorId, action: 'migration.import', entityType: 'business', entityId: biz.id, after: { sourceSystem: SOURCE_SYSTEM, sourceTable: b.sourceTable, sourceId: b.rec.id, status }, userAgent: 'cli/import-old-site' } });
   });
 }
 

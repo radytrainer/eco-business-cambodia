@@ -1,6 +1,6 @@
 # Admin & moderator guide
 
-Open **Admin** from the account menu. Moderators see Overview, Businesses and Moderation. Admins also see users, content, categories, calculators, attribution and exports. **Every action is recorded in the audit log**, which nobody, not even a super admin, can edit or delete.
+Open **Admin** from the account menu. Moderators see Overview, Businesses and Moderation. Admins also see users, content, categories, calculators, attribution and exports.
 
 ## Daily moderation
 | Queue | Where | What to do |
@@ -29,7 +29,7 @@ Some listings imported from the old site had no map pin, so they were placed at 
 
 1. Click **Set pin**. The dialog has links to search the business on Google Maps, and to its Facebook page or website when known.
 2. In Google Maps, right-click the exact place and copy the coordinates, or copy the page link. Paste either into the box: the pin moves there. You can also drag the pin or click the map.
-3. **Save pin only** keeps the listing private; **Save pin & publish** makes it public at once. Both are recorded in the audit log.
+3. **Save pin only** keeps the listing private; **Save pin & publish** makes it public at once.
 
 Pins outside Cambodia are refused. A business that only exists online (for example a Facebook group with no shop) has no place on the map: leave it in the list or archive it.
 
@@ -56,10 +56,10 @@ Coefficients start as illustrative placeholders. Replace them with sourced value
 
 ## Contact messages
 
-Messages from the public contact form arrive under **Admin → Contact messages**, filtered by *Open*, *Handled* or *All*. Use the **⋯** menu to *Reply by email* (opens your mail app with the message quoted), copy the address or text, *Mark as handled* / *Mark as open*, or *Delete…* (for spam; cannot be undone). Each change is recorded in the audit log.
+Messages from the public contact form arrive under **Admin → Contact messages**, filtered by *Open*, *Handled* or *All*. Use the **⋯** menu to *Reply by email* (opens your mail app with the message quoted), copy the address or text, *Mark as handled* / *Mark as open*, or *Delete…* (for spam; cannot be undone).
 
 ## Exports
-CSV or Excel downloads of businesses, users and reports. Exports contain personal data: store them securely and delete them when you no longer need them. Each export is audited.
+CSV or Excel downloads of businesses, users and reports. Exports contain personal data: store them securely and delete them when you no longer need them.
 
 ## Events
 

@@ -129,7 +129,6 @@ model User {
   articles          Article[]
   uploads           MediaFile[]             @relation("Uploader")
   calculatorResults CalculatorResult[]
-  auditLogs         AuditLog[]
 
   @@index([createdAt])
   @@map("users")
@@ -857,27 +856,6 @@ model ContactMessage {
 
   @@index([handled, createdAt])
   @@map("contact_messages")
-}
-
-/// Append-only audit trail.
-model AuditLog {
-  id         BigInt   @id @default(autoincrement())
-  actorId    String?  @db.Uuid
-  action     String   @db.VarChar(60)
-  entityType String   @db.VarChar(60)
-  entityId   String?  @db.VarChar(60)
-  before     Json?
-  after      Json?
-  ip         String?  @db.VarChar(64)
-  userAgent  String?  @db.VarChar(300)
-  createdAt  DateTime @default(now())
-
-  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
-
-  @@index([entityType, entityId])
-  @@index([actorId])
-  @@index([createdAt])
-  @@map("audit_logs")
 }
 
 /// Record of every legacy item imported (Phase 7), with its permission status.

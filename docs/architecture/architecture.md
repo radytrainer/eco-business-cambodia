@@ -92,7 +92,6 @@ Tooling: pnpm workspaces and Turborepo. Shared packages are built with tsup to C
 | Input | Zod validation everywhere. Prisma parameterised queries; raw SQL only through tagged templates. CMS HTML is sanitised on write |
 | Uploads | MIME sniffing (magic bytes), 5 MB limit, images re-encoded to WebP with sharp (removes EXIF/GPS), random storage keys, S3 private bucket + CloudFront |
 | Transport / headers | HTTPS only, Helmet, strict CORS allow-list from env |
-| Audit | `AuditService.log()` on every privileged change. Audit log entries are append-only |
 | Secrets | Only in environment variables (AWS Secrets Manager in prod). `.env` is git-ignored; `.env.example` is provided |
 
 ## 5. Search and geo
@@ -111,4 +110,4 @@ Tooling: pnpm workspaces and Turborepo. Shared packages are built with tsup to C
 
 ## 7. Attribution model (decision D3)
 
-`partners` table with `kind` ∈ `OWNER_ATTRIBUTION | PARTNER | SPONSOR`. The footer shows all active `OWNER_ATTRIBUTION` logos, in order, together with the configurable copyright line (`settings.footer.copyright`). Rows marked `locked` can be edited or deleted **only** by super administrators, and every change is written to the audit log.
+`partners` table with `kind` ∈ `OWNER_ATTRIBUTION | PARTNER | SPONSOR`. The footer shows all active `OWNER_ATTRIBUTION` logos, in order, together with the configurable copyright line (`settings.footer.copyright`). Rows marked `locked` can be edited or deleted **only** by super administrators.

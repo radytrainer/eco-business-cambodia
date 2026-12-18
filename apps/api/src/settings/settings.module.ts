@@ -3,12 +3,11 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
 import { PERMISSIONS, type PartnerDto, type PublicSettingsDto } from '@eco/shared-types';
 import { partnerUpsertSchema, patchOf, settingsUpdateSchema, z } from '@eco/validation';
-import { CurrentUser, Public, ReqCtx, RequirePermissions } from '../common/decorators';
+import { CurrentUser, Public, RequirePermissions } from '../common/decorators';
 import { ApiZodBody, ZBody } from '../common/pipes/zod.pipe';
-import type { AuthUser, RequestContext } from '../common/request-context';
+import type { AuthUser } from '../common/request-context';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
-import { AuditService } from '../audit/audit.service';
 
 const CACHE_KEY = 'settings:public';
 type PartnerInput = z.output<typeof partnerUpsertSchema>;
@@ -16,7 +15,7 @@ type PartnerInput = z.output<typeof partnerUpsertSchema>;
 /**
  * Site settings, footer copyright and attribution logos.
  * Decision D3: the original owner's attribution logo is a LOCKED partner row; only SUPER_ADMIN
- * (attribution.manage) may change or remove it, and every change is audited.
+ * (attribution.manage) may change or remove it.
  */
 @ApiTags('settings')
 @Controller()
@@ -24,7 +23,6 @@ export class SettingsController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
-    private readonly audit: AuditService,
   ) {}
 
   @Public()
@@ -54,8 +52,7 @@ export class SettingsController {
   @RequirePermissions(PERMISSIONS.SETTINGS_MANAGE)
   @Put('admin/settings')
   @ApiZodBody(settingsUpdateSchema)
-  async update(@ZBody(settingsUpdateSchema) b: z.output<typeof settingsUpdateSchema>, @CurrentUser() user: AuthUser, @ReqCtx() ctx: RequestContext) {
-    const before = await this.prisma.setting.findMany({ where: { key: { in: Object.keys(b) } } });
+  async update(@ZBody(settingsUpdateSchema) b: z.output<typeof settingsUpdateSchema>, @CurrentUser() user: AuthUser) {
     await this.prisma.$transaction(
       Object.entries(b)
         .filter(([, v]) => v !== undefined)
@@ -63,7 +60,6 @@ export class SettingsController {
           this.prisma.setting.upsert({ where: { key }, create: { key, value: value as Prisma.InputJsonValue, updatedById: user.id }, update: { value: value as Prisma.InputJsonValue, updatedById: user.id } }),
         ),
     );
-    await this.audit.log(ctx, { action: 'settings.update', entityType: 'settings', before, after: b });
     await this.redis.del(CACHE_KEY);
     return this.publicSettings();
   }
@@ -85,10 +81,9 @@ export class SettingsController {
   @RequirePermissions(PERMISSIONS.PARTNER_MANAGE)
   @Post('admin/partners')
   @ApiZodBody(partnerUpsertSchema)
-  async create(@ZBody(partnerUpsertSchema) b: PartnerInput, @CurrentUser() user: AuthUser, @ReqCtx() ctx: RequestContext) {
+  async create(@ZBody(partnerUpsertSchema) b: PartnerInput, @CurrentUser() user: AuthUser) {
     this.assertCanTouch(b.kind, false, user);
     const p = await this.prisma.partner.create({ data: { ...b, locked: b.kind === 'OWNER_ATTRIBUTION' } });
-    await this.audit.log(ctx, { action: 'partner.create', entityType: 'partner', entityId: p.id, after: b });
     await this.redis.del(CACHE_KEY);
     return p;
   }
@@ -97,13 +92,12 @@ export class SettingsController {
   @RequirePermissions(PERMISSIONS.PARTNER_MANAGE)
   @Patch('admin/partners/:id')
   @ApiZodBody(patchOf(partnerUpsertSchema))
-  async update2(@Param('id', ParseUUIDPipe) id: string, @ZBody(patchOf(partnerUpsertSchema)) b: Partial<PartnerInput>, @CurrentUser() user: AuthUser, @ReqCtx() ctx: RequestContext) {
+  async update2(@Param('id', ParseUUIDPipe) id: string, @ZBody(patchOf(partnerUpsertSchema)) b: Partial<PartnerInput>, @CurrentUser() user: AuthUser) {
     const existing = await this.prisma.partner.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Partner not found' });
     this.assertCanTouch(existing.kind, existing.locked, user);
     if (b.kind) this.assertCanTouch(b.kind, false, user);
     const p = await this.prisma.partner.update({ where: { id }, data: b });
-    await this.audit.log(ctx, { action: 'partner.update', entityType: 'partner', entityId: id, before: existing, after: b });
     await this.redis.del(CACHE_KEY);
     return p;
   }
@@ -111,12 +105,11 @@ export class SettingsController {
   @ApiBearerAuth()
   @RequirePermissions(PERMISSIONS.PARTNER_MANAGE)
   @Delete('admin/partners/:id')
-  async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser, @ReqCtx() ctx: RequestContext) {
+  async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
     const existing = await this.prisma.partner.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Partner not found' });
     this.assertCanTouch(existing.kind, existing.locked, user);
     await this.prisma.partner.delete({ where: { id } });
-    await this.audit.log(ctx, { action: 'partner.delete', entityType: 'partner', entityId: id, before: existing });
     await this.redis.del(CACHE_KEY);
     return { ok: true };
   }

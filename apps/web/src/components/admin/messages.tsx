@@ -7,60 +7,15 @@ import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardBody } from '@/components/ui/card';
 import { EmptyState, Skeleton } from '@/components/ui/feedback';
-import { Input } from '@/components/ui/form';
-import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { api } from '@/lib/api-client';
 import { cn, formatDate } from '@/lib/utils';
 import { AdminHeader, ListPager, usePagedList } from './admin-shell';
 import { RowMenu } from './row-menu';
 
-interface AuditRow { id: string; action: string; entityType: string; entityId: string | null; before: unknown; after: unknown; ip: string | null; createdAt: string; actor: { name: string; email: string } | null }
 interface MessageRow { id: string; name: string; email: string; topic?: string; message: string; handled: boolean; createdAt: string }
 
 /** Labels for the contact form's "What is it about?" choice (CONTACT_TOPICS). */
 const TOPIC_LABEL: Record<string, string> = { general: 'General question', listing: 'Business listing', correction: 'Correction', event: 'Event', partnership: 'Partnership', press: 'Press & media' };
-
-export function AdminAudit() {
-  const locale = useLocale();
-  const [entityType, setEntityType] = React.useState('');
-  const [action, setAction] = React.useState('');
-  const list = usePagedList<AuditRow>('audit', '/admin/audit-logs', { entityType: entityType || undefined, action: action || undefined }, 50);
-  return (
-    <>
-      <AdminHeader title="Audit log" description="Append-only record of every sensitive action. Entries cannot be edited or deleted." />
-      <div className="mb-4 flex flex-wrap gap-3">
-        <Input placeholder="Entity type (e.g. business)" aria-label="Entity type" value={entityType} onChange={(e) => setEntityType(e.target.value)} className="max-w-56" />
-        <Input placeholder="Action (e.g. business.review)" aria-label="Action" value={action} onChange={(e) => setAction(e.target.value)} className="max-w-56" />
-      </div>
-      {list.isLoading ? <Skeleton className="h-96" /> : !list.data?.items.length ? <EmptyState title="No audit entries" /> : (
-        <Table>
-          <THead><TR><TH>When</TH><TH>Actor</TH><TH>Action</TH><TH>Entity</TH><TH>Details</TH></TR></THead>
-          <TBody>
-            {list.data.items.map((r) => (
-              <TR key={r.id}>
-                <TD className="text-xs whitespace-nowrap text-ink-muted">{formatDate(r.createdAt, locale, { dateStyle: 'short', timeStyle: 'medium' })}</TD>
-                <TD className="text-sm">{r.actor ? <span title={r.actor.email}>{r.actor.name}</span> : <span className="text-ink-muted">system</span>}</TD>
-                <TD><Badge>{r.action}</Badge></TD>
-                <TD className="text-xs">{r.entityType}<br /><code className="text-ink-muted">{r.entityId}</code></TD>
-                <TD className="max-w-md">
-                  {(r.before != null || r.after != null) && (
-                    <details><summary className="cursor-pointer text-xs text-ink-muted">Show diff</summary>
-                      <div className="mt-1 grid gap-2 text-xs md:grid-cols-2">
-                        {r.before != null && <pre className="max-h-48 overflow-auto rounded bg-red-50 p-2">{JSON.stringify(r.before, null, 1)}</pre>}
-                        {r.after != null && <pre className="max-h-48 overflow-auto rounded bg-emerald-50 p-2">{JSON.stringify(r.after, null, 1)}</pre>}
-                      </div>
-                    </details>
-                  )}
-                </TD>
-              </TR>
-            ))}
-          </TBody>
-        </Table>
-      )}
-      <ListPager meta={list.data?.meta} onPage={list.setPage} />
-    </>
-  );
-}
 
 type MsgFilter = 'open' | 'handled' | 'all';
 const MSG_TABS: { key: MsgFilter; label: string }[] = [{ key: 'open', label: 'Open' }, { key: 'handled', label: 'Handled' }, { key: 'all', label: 'All' }];

@@ -50,7 +50,6 @@ Run on the test site (quizkh.store) and the Android app (Expo Go or a test build
 | A3 | Add a category and an eco-action, then hide the eco-action. | Shown, then hidden everywhere. | |
 | A4 | Give a user the moderator role and remove it. | Their admin menu changes. | |
 | A5 | Export businesses to Excel. | The file opens in Excel. | |
-| A6 | Check the audit log for the actions above. | Each one is listed with who and when. | |
 | A7 | Check the footer and About page logos and captions. | Correct partners, original owner first. | |
 
 ## Sign-off

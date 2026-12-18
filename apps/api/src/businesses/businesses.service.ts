@@ -6,11 +6,10 @@ import { PERMISSIONS, type BusinessCardDto, type Locale, type MapMarkerDto } fro
 import type { BusinessSearchQuery, BusinessUpsert, MapQuery } from '@eco/validation';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
-import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PermissionService } from '../auth/permission.service';
 import { paged } from '../common/interceptors/envelope.interceptor';
-import type { AuthUser, RequestContext } from '../common/request-context';
+import type { AuthUser } from '../common/request-context';
 import { cardInclude, detailInclude, slugify, toCard, toDetail } from './business.mapper';
 
 const SEARCH_CACHE = 'biz:search:';
@@ -21,7 +20,6 @@ export class BusinessesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
-    private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly perms: PermissionService,
   ) {}
@@ -207,7 +205,7 @@ export class BusinessesService {
     return rows.map((r) => toCard(r, locale));
   }
 
-  async create(data: BusinessUpsert, user: AuthUser, ctx: RequestContext) {
+  async create(data: BusinessUpsert, user: AuthUser) {
     await this.assertMediaOwnership(data, user);
     const en = data.translations.find((t) => t.locale === 'en')!;
     const slug = await this.uniqueSlug(slugify(en.name));
@@ -225,7 +223,6 @@ export class BusinessesService {
       // Creating a business grants the BUSINESS_OWNER role.
       const ownerRole = await tx.role.findUniqueOrThrow({ where: { key: 'BUSINESS_OWNER' } });
       await tx.userRole.upsert({ where: { userId_roleId: { userId: user.id, roleId: ownerRole.id } }, create: { userId: user.id, roleId: ownerRole.id }, update: {} });
-      await this.audit.log(ctx, { action: 'business.create', entityType: 'business', entityId: b.id, after: data }, tx);
       return b;
     });
     await this.perms.invalidate(user.id);
@@ -236,7 +233,7 @@ export class BusinessesService {
    * Owners edit drafts / rejected listings directly. Edits to a PUBLISHED listing become a
    * pending change request reviewed by a moderator. Admins (business.update.any) edit directly.
    */
-  async update(id: string, data: BusinessUpsert, user: AuthUser, ctx: RequestContext) {
+  async update(id: string, data: BusinessUpsert, user: AuthUser) {
     const b = await this.prisma.business.findFirst({ where: { id, deletedAt: null } });
     if (!b) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Business not found' });
     const isAdmin = user.permissions.includes(PERMISSIONS.BUSINESS_UPDATE_ANY);
@@ -246,28 +243,26 @@ export class BusinessesService {
     if (b.status === 'PUBLISHED' && !isAdmin) {
       await this.prisma.$transaction(async (tx) => {
         await tx.businessChangeRequest.updateMany({ where: { businessId: id, status: 'PENDING' }, data: { status: 'REJECTED', reviewNote: 'Superseded by a newer change', reviewedAt: new Date() } });
-        const cr = await tx.businessChangeRequest.create({ data: { businessId: id, submittedById: user.id, payload: data as unknown as Prisma.InputJsonValue } });
-        await this.audit.log(ctx, { action: 'business.change_requested', entityType: 'business', entityId: id, after: { changeRequestId: cr.id } }, tx);
+        await tx.businessChangeRequest.create({ data: { businessId: id, submittedById: user.id, payload: data as unknown as Prisma.InputJsonValue } });
       });
       await this.notifications.notifyPermission(PERMISSIONS.BUSINESS_REVIEW, 'moderation.change_request', 'A business update is waiting for review', undefined, { businessId: id });
       return { business: await this.byId(id, 'en', user), pendingChange: true };
     }
 
-    await this.applyUpdate(id, data, ctx, b);
+    await this.applyUpdate(id, data);
     return { business: await this.byId(id, 'en', user), pendingChange: false };
   }
 
   /** Writes an update straight to the listing (used by admins and when approving change requests). */
-  async applyUpdate(id: string, data: BusinessUpsert, ctx: RequestContext, before?: unknown) {
+  async applyUpdate(id: string, data: BusinessUpsert) {
     await this.prisma.$transaction(async (tx) => {
       await tx.business.update({ where: { id }, data: this.scalarFields(data) });
       await this.writeRelations(tx, id, data);
-      await this.audit.log(ctx, { action: 'business.update', entityType: 'business', entityId: id, before, after: data }, tx);
     });
     await this.invalidateCaches();
   }
 
-  async submit(id: string, user: AuthUser, ctx: RequestContext) {
+  async submit(id: string, user: AuthUser) {
     const b = await this.prisma.business.findFirst({ where: { id, deletedAt: null } });
     if (!b || !this.canManage(b, user)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Business not found' });
     if (!['DRAFT', 'REJECTED'].includes(b.status)) throw new ConflictException({ code: 'INVALID_STATE', message: `Cannot submit a business with status ${b.status}` });
@@ -283,7 +278,6 @@ export class BusinessesService {
     }
     await this.prisma.$transaction(async (tx) => {
       await tx.business.update({ where: { id }, data: { status: 'SUBMITTED', submittedAt: new Date(), rejectionReason: null } });
-      await this.audit.log(ctx, { action: 'business.submit', entityType: 'business', entityId: id, before: { status: b.status }, after: { status: 'SUBMITTED' } }, tx);
     });
     await this.notifications.notifyPermission(PERMISSIONS.BUSINESS_REVIEW, 'moderation.submission', 'A new business is waiting for review', undefined, { businessId: id });
     return this.byId(id, 'en', user);
@@ -297,26 +291,24 @@ export class BusinessesService {
     return rows.map((r) => ({ date: r.date.toISOString().slice(0, 10), views: r.views, contactClicks: r.contactClicks }));
   }
 
-  async claim(id: string, evidence: string, user: AuthUser, ctx: RequestContext) {
+  async claim(id: string, evidence: string, user: AuthUser) {
     const b = await this.prisma.business.findFirst({ where: { id, deletedAt: null, status: 'PUBLISHED' } });
     if (!b) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Business not found' });
     if (b.ownerId) throw new ConflictException({ code: 'ALREADY_OWNED', message: 'This business already has an owner' });
     const open = await this.prisma.businessClaim.findFirst({ where: { businessId: id, userId: user.id, status: 'PENDING' } });
     if (open) throw new ConflictException({ code: 'CLAIM_PENDING', message: 'You already have a pending claim for this business' });
     const c = await this.prisma.businessClaim.create({ data: { businessId: id, userId: user.id, evidence } });
-    await this.audit.log(ctx, { action: 'business.claim', entityType: 'business', entityId: id, after: { claimId: c.id } });
     await this.notifications.notifyPermission(PERMISSIONS.BUSINESS_REVIEW, 'moderation.claim', 'A business ownership claim is waiting for review', undefined, { businessId: id });
     return { id: c.id };
   }
 
-  async report(id: string, input: { type: string; message: string; email?: string }, user: AuthUser | undefined, ctx: RequestContext) {
+  async report(id: string, input: { type: string; message: string; email?: string }, user: AuthUser | undefined) {
     const b = await this.prisma.business.findFirst({ where: { id, deletedAt: null }, select: { id: true } });
     if (!b) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Business not found' });
     if (!user && !input.email) throw new BadRequestException({ code: 'EMAIL_REQUIRED', message: 'Please provide an email address so we can follow up' });
     const r = await this.prisma.businessReport.create({
       data: { businessId: id, reporterId: user?.id ?? null, reporterEmail: user ? null : input.email, type: input.type as never, message: input.message },
     });
-    await this.audit.log(ctx, { action: 'report.create', entityType: 'business_report', entityId: r.id });
     return { id: r.id };
   }
 

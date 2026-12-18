@@ -4,8 +4,7 @@ The source of truth is [apps/api/prisma/schema.prisma](../../apps/api/prisma/sch
 
 - a generated PostGIS `geog` column on `businesses`, with a GiST index;
 - `pg_trgm` GIN indexes for fuzzy name search;
-- CHECK constraints (Cambodia latitude/longitude bounds, valid day of week);
-- a trigger that makes `audit_logs` append-only.
+- CHECK constraints (Cambodia latitude/longitude bounds, valid day of week).
 
 PostgreSQL is the permanent store. Redis only holds caches, rate-limit counters and job queues, and everything in it can be rebuilt.
 
@@ -47,14 +46,13 @@ erDiagram
   calculator_coefficient_sets ||--o{ calculator_results : "computed with"
 
   partners }o--|| media_files : logo
-  audit_logs }o--|| users : actor
 ```
 
 ## Key design decisions
 
 | Topic | Decision |
 |---|---|
-| IDs | UUID v4 everywhere, except `audit_logs.id` (bigint identity, gives a cheap ordering) |
+| IDs | UUID v4 everywhere |
 | Languages | Translatable text goes in `*_translations` tables (businesses, articles) or in `nameEn`/`nameKm` columns (short taxonomy labels). English is required; Khmer is optional and falls back to English. |
 | Geo search | `geog geography(Point,4326)` is generated from `latitude`/`longitude`. Radius search uses `ST_DWithin`, sorting by distance uses `ST_Distance`, and map viewports use `ST_MakeEnvelope`. |
 | Text search | `pg_trgm` similarity on translation names, plus `ILIKE` on descriptions and addresses. It works for Khmer without a stemmer. |
@@ -62,6 +60,5 @@ erDiagram
 | Moderation | Owners' edits to a published listing go to `business_change_requests` and do not touch the live row until approved. |
 | Demo data | `isDemo` on businesses, articles and events. `pnpm db:seed -- --purge-demo` removes it. The seed never creates demo rows when `NODE_ENV=production`. |
 | Provenance | `source`, `sourceRef` and `attributionText` on businesses; `sourceName`, `sourceUrl`, `license` and `permissionStatus` on articles and partners. Only articles marked `OWNED`, `TRANSFERRED` or `LICENSED` can be published. |
-| Attribution | `partners.kind = OWNER_ATTRIBUTION` and `locked = true` protect the original owner's logo and credit. Changing them needs the `attribution.manage` permission (super admin), and every change is audited. |
+| Attribution | `partners.kind = OWNER_ATTRIBUTION` and `locked = true` protect the original owner's logo and credit. Changing them needs the `attribution.manage` permission (super admin). |
 | Calculators | Coefficients are versioned. A saved result points at the exact coefficient set it was computed with. |
-| Audit | `audit_logs` stores the actor, action, entity, before/after JSON, IP and user agent. A database trigger blocks `UPDATE` and `DELETE`. |

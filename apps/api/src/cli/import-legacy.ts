@@ -22,7 +22,7 @@
  *   --commit               actually write to the database
  *
  * Every imported record gets a migration_records row (source, permission status, original author,
- * licence) and an audit log entry. Re-running is idempotent: records already in migration_records
+ * licence). Re-running is idempotent: records already in migration_records
  * for the same source system/table/id are skipped.
  */
 import 'reflect-metadata';
@@ -200,16 +200,6 @@ async function importOne(
         originalAuthor: b.originalAuthor,
         license: b.license,
         migratedById: o.actorId,
-      },
-    });
-    await tx.auditLog.create({
-      data: {
-        actorId: o.actorId,
-        action: 'migration.import',
-        entityType: 'business',
-        entityId: business.id,
-        after: { sourceSystem: o.sourceSystem, sourceTable: o.sourceTable, sourceId: b.sourceId, status: o.status, permissionStatus: b.permissionStatus },
-        userAgent: 'cli/import-legacy',
       },
     });
     return { businessId: business.id, slug };

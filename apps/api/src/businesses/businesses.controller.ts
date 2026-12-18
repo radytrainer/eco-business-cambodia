@@ -4,9 +4,9 @@ import { Throttle } from '@nestjs/throttler';
 import { PERMISSIONS } from '@eco/shared-types';
 import { businessSearchQuerySchema, businessUpsertSchema, claimSchema, localeSchema, mapQuerySchema, reportCreateSchema, z } from '@eco/validation';
 import type { BusinessSearchQuery, BusinessUpsert, MapQuery } from '@eco/validation';
-import { CurrentUser, Public, ReqCtx, RequirePermissions } from '../common/decorators';
+import { CurrentUser, Public, RequirePermissions } from '../common/decorators';
 import { ApiZodBody, ApiZodQuery, ZBody, ZQuery } from '../common/pipes/zod.pipe';
-import type { AppRequest, AuthUser, RequestContext } from '../common/request-context';
+import type { AppRequest, AuthUser } from '../common/request-context';
 import { BusinessesService } from './businesses.service';
 
 const reportWithBusinessSchema = reportCreateSchema.extend({ businessId: z.uuid() });
@@ -66,9 +66,9 @@ export class BusinessesController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('businesses/:id/reports')
   @ApiZodBody(reportCreateSchema)
-  report(@Param('id', ParseUUIDPipe) id: string, @ZBody(reportCreateSchema) b: z.output<typeof reportCreateSchema>, @ReqCtx() ctx: RequestContext, @CurrentUser() user?: AuthUser) {
+  report(@Param('id', ParseUUIDPipe) id: string, @ZBody(reportCreateSchema) b: z.output<typeof reportCreateSchema>, @CurrentUser() user?: AuthUser) {
     if (b.website) return { id: 'ok' }; // honeypot tripped: silently drop
-    return this.svc.report(id, b, user, ctx);
+    return this.svc.report(id, b, user);
   }
 
   /** Alias required by the API spec: POST /reports with the business id in the body. */
@@ -76,10 +76,10 @@ export class BusinessesController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('reports')
   @ApiZodBody(reportWithBusinessSchema)
-  reportAlias(@ZBody(reportWithBusinessSchema) b: z.output<typeof reportWithBusinessSchema>, @ReqCtx() ctx: RequestContext, @CurrentUser() user?: AuthUser) {
+  reportAlias(@ZBody(reportWithBusinessSchema) b: z.output<typeof reportWithBusinessSchema>, @CurrentUser() user?: AuthUser) {
     if (b.website) return { id: 'ok' };
     const { businessId, ...rest } = b;
-    return this.svc.report(businessId, rest, user, ctx);
+    return this.svc.report(businessId, rest, user);
   }
 
   // ---------------- authenticated owner endpoints
@@ -100,22 +100,22 @@ export class BusinessesController {
   @Throttle({ default: { limit: 10, ttl: 3_600_000 } })
   @Post('businesses')
   @ApiZodBody(businessUpsertSchema)
-  create(@ZBody(businessUpsertSchema) b: BusinessUpsert, @CurrentUser() user: AuthUser, @ReqCtx() ctx: RequestContext) {
-    return this.svc.create(b, user, ctx);
+  create(@ZBody(businessUpsertSchema) b: BusinessUpsert, @CurrentUser() user: AuthUser) {
+    return this.svc.create(b, user);
   }
 
   @ApiBearerAuth()
   @Patch('businesses/:id')
   @ApiZodBody(businessUpsertSchema)
-  update(@Param('id', ParseUUIDPipe) id: string, @ZBody(businessUpsertSchema) b: BusinessUpsert, @CurrentUser() user: AuthUser, @ReqCtx() ctx: RequestContext) {
-    return this.svc.update(id, b, user, ctx);
+  update(@Param('id', ParseUUIDPipe) id: string, @ZBody(businessUpsertSchema) b: BusinessUpsert, @CurrentUser() user: AuthUser) {
+    return this.svc.update(id, b, user);
   }
 
   @ApiBearerAuth()
   @Post('businesses/:id/submit')
   @HttpCode(200)
-  submit(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser, @ReqCtx() ctx: RequestContext) {
-    return this.svc.submit(id, user, ctx);
+  submit(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.svc.submit(id, user);
   }
 
   @ApiBearerAuth()
@@ -127,7 +127,7 @@ export class BusinessesController {
   @ApiBearerAuth()
   @Post('businesses/:id/claims')
   @ApiZodBody(claimSchema)
-  claim(@Param('id', ParseUUIDPipe) id: string, @ZBody(claimSchema) b: { evidence: string }, @CurrentUser() user: AuthUser, @ReqCtx() ctx: RequestContext) {
-    return this.svc.claim(id, b.evidence, user, ctx);
+  claim(@Param('id', ParseUUIDPipe) id: string, @ZBody(claimSchema) b: { evidence: string }, @CurrentUser() user: AuthUser) {
+    return this.svc.claim(id, b.evidence, user);
   }
 }

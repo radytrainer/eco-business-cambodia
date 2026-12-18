@@ -2,13 +2,12 @@ import { Controller, Delete, Get, HttpCode, Module, Param, ParseUUIDPipe, Patch,
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { contactSchema, paginationQuerySchema, pushTokenSchema, updateProfileSchema, z } from '@eco/validation';
-import { CurrentUser, Public, ReqCtx } from '../common/decorators';
+import { CurrentUser, Public } from '../common/decorators';
 import { ApiZodBody, ZBody, ZQuery } from '../common/pipes/zod.pipe';
 import { paged } from '../common/interceptors/envelope.interceptor';
-import type { AuthUser, RequestContext } from '../common/request-context';
+import type { AuthUser } from '../common/request-context';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
-import { AuditService } from '../audit/audit.service';
 import { AuthService } from '../auth/auth.service';
 
 @ApiTags('system')
@@ -59,28 +58,25 @@ export class HealthController {
 export class MeController {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly audit: AuditService,
     private readonly auth: AuthService,
   ) {}
 
   @Patch('users/me')
   @ApiZodBody(updateProfileSchema)
-  async updateMe(@CurrentUser() user: AuthUser, @ZBody(updateProfileSchema) b: z.output<typeof updateProfileSchema>, @ReqCtx() ctx: RequestContext) {
+  async updateMe(@CurrentUser() user: AuthUser, @ZBody(updateProfileSchema) b: z.output<typeof updateProfileSchema>) {
     await this.prisma.user.update({ where: { id: user.id }, data: b });
-    await this.audit.log(ctx, { action: 'user.profile_update', entityType: 'user', entityId: user.id, after: b });
     return this.auth.me(user.id);
   }
 
-  /** Account deletion: anonymises personal data, keeps audit trail integrity. */
+  /** Account deletion: anonymises personal data. */
   @Delete('users/me')
-  async deleteMe(@CurrentUser() user: AuthUser, @ReqCtx() ctx: RequestContext) {
+  async deleteMe(@CurrentUser() user: AuthUser) {
     await this.prisma.$transaction([
       this.prisma.refreshToken.deleteMany({ where: { userId: user.id } }),
       this.prisma.pushToken.deleteMany({ where: { userId: user.id } }),
       this.prisma.favorite.deleteMany({ where: { userId: user.id } }),
       this.prisma.user.update({ where: { id: user.id }, data: { deletedAt: new Date(), status: 'SUSPENDED', email: `deleted-${user.id}@invalid.local`, name: 'Deleted user', passwordHash: '!' } }),
     ]);
-    await this.audit.log(ctx, { action: 'user.delete_self', entityType: 'user', entityId: user.id });
     return { ok: true };
   }
 

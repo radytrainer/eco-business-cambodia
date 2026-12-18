@@ -65,8 +65,8 @@ export class AuthController {
   @Post('reset-password')
   @HttpCode(204)
   @ApiZodBody(resetPasswordSchema)
-  async resetPassword(@ZBody(resetPasswordSchema) body: z.output<typeof resetPasswordSchema>, @ReqCtx() ctx: RequestContext) {
-    await this.auth.resetPassword(body.token, body.password, ctx);
+  async resetPassword(@ZBody(resetPasswordSchema) body: z.output<typeof resetPasswordSchema>) {
+    await this.auth.resetPassword(body.token, body.password);
   }
 
   @Public()
@@ -98,8 +98,8 @@ export class AuthController {
   @Post('change-password')
   @HttpCode(200)
   @ApiZodBody(changePasswordSchema)
-  async changePassword(@CurrentUser() user: AuthUser, @ZBody(changePasswordSchema) b: z.output<typeof changePasswordSchema>, @ReqCtx() ctx: RequestContext) {
-    await this.auth.changePassword(user.id, b.currentPassword, b.newPassword, ctx);
+  async changePassword(@CurrentUser() user: AuthUser, @ZBody(changePasswordSchema) b: z.output<typeof changePasswordSchema>) {
+    await this.auth.changePassword(user.id, b.currentPassword, b.newPassword);
     return { ok: true };
   }
 }

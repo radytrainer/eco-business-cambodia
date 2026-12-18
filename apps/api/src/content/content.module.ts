@@ -4,12 +4,11 @@ import { Prisma } from '@prisma/client';
 import { cleanHtml } from '../common/html';
 import { isPublicLicence, PERMISSIONS, type ArticleCardDto, type ArticleDetailDto, type Locale } from '@eco/shared-types';
 import { articleQuerySchema, articleUpsertSchema, eventUpsertSchema, localeSchema, patchOf, paginationQuerySchema, z } from '@eco/validation';
-import { CurrentUser, Public, ReqCtx, RequirePermissions } from '../common/decorators';
+import { CurrentUser, Public, RequirePermissions } from '../common/decorators';
 import { ApiZodBody, ApiZodQuery, ZBody, ZQuery } from '../common/pipes/zod.pipe';
 import { paged } from '../common/interceptors/envelope.interceptor';
-import type { AuthUser, RequestContext } from '../common/request-context';
+import type { AuthUser } from '../common/request-context';
 import { PrismaService } from '../prisma/prisma.service';
-import { AuditService } from '../audit/audit.service';
 
 type ArticleInput = z.output<typeof articleUpsertSchema>;
 type EventInput = z.output<typeof eventUpsertSchema>;
@@ -59,7 +58,6 @@ const publishedWhere = (): Prisma.ArticleWhereInput => ({
 export class ContentController {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly audit: AuditService,
   ) {}
 
   @Public()
@@ -163,9 +161,8 @@ export class ContentController {
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Post('admin/articles')
   @ApiZodBody(articleUpsertSchema)
-  async create(@ZBody(articleUpsertSchema) b: ArticleInput, @CurrentUser() user: AuthUser, @ReqCtx() ctx: RequestContext) {
+  async create(@ZBody(articleUpsertSchema) b: ArticleInput, @CurrentUser() user: AuthUser) {
     const a = await this.prisma.article.create({ data: { ...this.data(b), authorId: user.id, translations: { create: this.translations(b) } } });
-    await this.audit.log(ctx, { action: 'article.create', entityType: 'article', entityId: a.id, after: { slug: a.slug, status: a.status } });
     return a;
   }
 
@@ -173,14 +170,13 @@ export class ContentController {
   @ApiBearerAuth()
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Patch('admin/articles/:id/status')
-  async setArticleStatus(@Param('id', ParseUUIDPipe) id: string, @ZBody(z.object({ status: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']) })) b: { status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' }, @ReqCtx() ctx: RequestContext) {
+  async setArticleStatus(@Param('id', ParseUUIDPipe) id: string, @ZBody(z.object({ status: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']) })) b: { status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' }) {
     const cur = await this.prisma.article.findFirst({ where: { id, deletedAt: null }, select: { status: true, permissionStatus: true, publishedAt: true } });
     if (!cur) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Article not found' });
     if (b.status === 'PUBLISHED' && !['OWNED', 'TRANSFERRED', 'LICENSED'].includes(cur.permissionStatus)) {
       throw new ConflictException({ code: 'RIGHTS_NOT_CLEARED', message: 'Confirm the rights (Owned, Transferred or Licensed) before publishing.' });
     }
     const a = await this.prisma.article.update({ where: { id }, data: { status: b.status, publishedAt: b.status === 'PUBLISHED' ? (cur.publishedAt ?? new Date()) : cur.publishedAt } });
-    await this.audit.log(ctx, { action: 'article.status', entityType: 'article', entityId: id, before: { status: cur.status }, after: { status: a.status } });
     return { id: a.id, status: a.status };
   }
 
@@ -188,21 +184,19 @@ export class ContentController {
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Patch('admin/articles/:id')
   @ApiZodBody(articleUpsertSchema)
-  async update(@Param('id', ParseUUIDPipe) id: string, @ZBody(articleUpsertSchema) b: ArticleInput, @ReqCtx() ctx: RequestContext) {
+  async update(@Param('id', ParseUUIDPipe) id: string, @ZBody(articleUpsertSchema) b: ArticleInput) {
     const a = await this.prisma.$transaction(async (tx) => {
       await tx.articleTranslation.deleteMany({ where: { articleId: id } });
       return tx.article.update({ where: { id }, data: { ...this.data(b), translations: { create: this.translations(b) } } });
     });
-    await this.audit.log(ctx, { action: 'article.update', entityType: 'article', entityId: id, after: { slug: a.slug, status: a.status, permissionStatus: a.permissionStatus } });
     return a;
   }
 
   @ApiBearerAuth()
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Delete('admin/articles/:id')
-  async remove(@Param('id', ParseUUIDPipe) id: string, @ReqCtx() ctx: RequestContext) {
+  async remove(@Param('id', ParseUUIDPipe) id: string) {
     await this.prisma.article.update({ where: { id }, data: { deletedAt: new Date(), status: 'ARCHIVED' } });
-    await this.audit.log(ctx, { action: 'article.delete', entityType: 'article', entityId: id });
     return { ok: true };
   }
 
@@ -258,31 +252,28 @@ export class ContentController {
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Post('admin/events')
   @ApiZodBody(eventUpsertSchema)
-  async createEvent(@ZBody(eventUpsertSchema) b: EventInput, @ReqCtx() ctx: RequestContext) {
+  async createEvent(@ZBody(eventUpsertSchema) b: EventInput) {
     this.assertDates(b.startsAt, b.endsAt);
     const e = await this.prisma.event.create({ data: { ...b, coverMediaId: b.coverMediaId ?? null } });
-    await this.audit.log(ctx, { action: 'event.create', entityType: 'event', entityId: e.id });
     return e;
   }
 
   @ApiBearerAuth()
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Patch('admin/events/:id')
-  async updateEvent(@Param('id', ParseUUIDPipe) id: string, @ZBody(patchOf(eventUpsertSchema)) b: Partial<EventInput>, @ReqCtx() ctx: RequestContext) {
+  async updateEvent(@Param('id', ParseUUIDPipe) id: string, @ZBody(patchOf(eventUpsertSchema)) b: Partial<EventInput>) {
     const current = await this.prisma.event.findFirst({ where: { id, deletedAt: null }, select: { startsAt: true, endsAt: true } });
     if (!current) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Event not found' });
     this.assertDates(b.startsAt ?? current.startsAt, b.endsAt === undefined ? current.endsAt : b.endsAt);
     const e = await this.prisma.event.update({ where: { id }, data: b });
-    await this.audit.log(ctx, { action: 'event.update', entityType: 'event', entityId: id });
     return e;
   }
 
   @ApiBearerAuth()
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Delete('admin/events/:id')
-  async removeEvent(@Param('id', ParseUUIDPipe) id: string, @ReqCtx() ctx: RequestContext) {
+  async removeEvent(@Param('id', ParseUUIDPipe) id: string) {
     await this.prisma.event.update({ where: { id }, data: { deletedAt: new Date(), status: 'ARCHIVED' } });
-    await this.audit.log(ctx, { action: 'event.delete', entityType: 'event', entityId: id });
     return { ok: true };
   }
 }

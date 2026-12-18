@@ -202,17 +202,23 @@ describe('Eco Business API (e2e)', () => {
       await http.get('/api/v1/admin/overview').expect(401);
       const { accessToken } = await login('user@demo.eco-business.local');
       await http.get('/api/v1/admin/overview').set('Authorization', `Bearer ${accessToken}`).expect(403);
-      await http.get('/api/v1/admin/audit-logs').set('Authorization', `Bearer ${accessToken}`).expect(403);
+    });
+
+    it('shows visitor numbers to admins only, and says when Google Analytics is not connected', async () => {
+      const user = await login('user@demo.eco-business.local');
+      await http.get('/api/v1/admin/visitors').set('Authorization', `Bearer ${user.accessToken}`).expect(403);
+      const admin = await login('admin@demo.eco-business.local');
+      const r = await http.get('/api/v1/admin/visitors').set('Authorization', `Bearer ${admin.accessToken}`).expect(200);
+      expect(r.body.data).toEqual({ status: 'not_configured' });
     });
 
     it('rejects tampered tokens', async () => {
       await http.get('/api/v1/auth/me').set('Authorization', 'Bearer abc.def.ghi').expect(401);
     });
 
-    it('moderators can review but cannot read audit logs or manage users', async () => {
+    it('moderators can review but cannot manage users', async () => {
       const { accessToken } = await login('moderator@demo.eco-business.local');
       await http.get('/api/v1/admin/businesses?status=SUBMITTED').set('Authorization', `Bearer ${accessToken}`).expect(200);
-      await http.get('/api/v1/admin/audit-logs').set('Authorization', `Bearer ${accessToken}`).expect(403);
       await http.patch('/api/v1/admin/users/00000000-0000-0000-0000-000000000000').set('Authorization', `Bearer ${accessToken}`).send({ status: 'SUSPENDED' }).expect(403);
     });
 
@@ -345,15 +351,10 @@ describe('Eco Business API (e2e)', () => {
       await http.delete(`/api/v1/admin/eco-actions/${id}`).set('Authorization', `Bearer ${admin.accessToken}`).expect(200);
     });
 
-    it('moderator verifies, and every step is in the audit log', async () => {
+    it('moderator verifies a business', async () => {
       const mod = await login('moderator@demo.eco-business.local');
       await http.post(`/api/v1/admin/businesses/${businessId}/verify`).set('Authorization', `Bearer ${mod.accessToken}`).send({ verified: true, method: 'PHONE' }).expect(200);
-      const actions = (await prisma.auditLog.findMany({ where: { entityId: businessId }, orderBy: { id: 'asc' } })).map((a) => a.action);
-      expect(actions).toEqual(expect.arrayContaining(['business.create', 'business.submit', 'business.approve', 'business.change_requested', 'business.update', 'business.verify']));
-    });
-
-    it('audit logs cannot be modified', async () => {
-      await expect(prisma.auditLog.deleteMany({ where: { entityId: businessId } })).rejects.toThrow();
+      expect((await prisma.business.findUniqueOrThrow({ where: { id: businessId } })).isVerified).toBe(true);
     });
 
     it('guests can report incorrect information (email required)', async () => {
@@ -431,7 +432,7 @@ describe('Eco Business API (e2e)', () => {
       const r = await http.post('/api/v1/contact').send({ topic: 'spam', name: 'E2E sender', email: 'x@example.com', message: 'Hello from the end-to-end test suite.' });
       expect(r.status).toBe(400);
     });
-    it('filters by open/handled, can reopen and delete, and is audited', async () => {
+    it('filters by open/handled, can reopen and delete', async () => {
       const r = await http.post('/api/v1/contact').send({ topic: 'event', name: 'E2E sender', email: `e2e-${uniq}@example.com`, message: 'Hello from the end-to-end test suite.' });
       expect([200, 201]).toContain(r.status);
       const admin = await login('admin@demo.eco-business.local');
@@ -451,8 +452,6 @@ describe('Eco Business API (e2e)', () => {
       await http.delete(`/api/v1/admin/contact-messages/${msg.id}`).set({ Authorization: `Bearer ${mod.accessToken}` }).expect(403);
       await http.delete(`/api/v1/admin/contact-messages/${msg.id}`).set(auth).expect(200);
       expect(await find('all')).toBeUndefined();
-      const log = (await http.get('/api/v1/admin/audit-logs').query({ entityType: 'contact_message' }).set({ Authorization: `Bearer ${(await login('superadmin@demo.eco-business.local')).accessToken}` }).expect(200)).body.data;
-      expect(log.some((l: { action: string; entityId: string }) => l.action === 'contact_message.delete' && l.entityId === msg.id)).toBe(true);
     });
   });
 
@@ -486,7 +485,6 @@ describe('Eco Business API (e2e)', () => {
       // Publishing again is refused; moving the pin of a live listing is allowed.
       await http.patch(`/api/v1/admin/businesses/${biz.id}/location`).set(mod).send({ latitude: 11.57, longitude: 104.91, publish: true }).expect(409);
       await http.patch(`/api/v1/admin/businesses/${biz.id}/location`).set(mod).send({ latitude: 11.57, longitude: 104.91 }).expect(200);
-      expect(await prisma.auditLog.count({ where: { entityId: biz.id, action: 'business.location' } })).toBe(2);
     });
   });
 
@@ -544,7 +542,6 @@ describe('Eco Business API (e2e)', () => {
       expect(locked.status).toBe(429);
       expect(locked.body.error.code).toBe('TOO_MANY_ATTEMPTS');
       const user = await prisma.user.findUniqueOrThrow({ where: { email } });
-      expect(await prisma.auditLog.count({ where: { entityId: user.id, action: 'auth.login_locked' } })).toBe(1);
 
       // A password reset unlocks it.
       const token = randomBytes(32).toString('base64url');

@@ -12,7 +12,7 @@
  * ("Bong Bonlai – battery drop-off" beside "Bong Bonlai").
  *
  * It works from the database alone (no old-site snapshot needed), so it can run on the server.
- * Dry run unless --commit. Safe to run again: finished steps are skipped. Every change is audited.
+ * Dry run unless --commit. Safe to run again: finished steps are skipped.
  *
  *   pnpm --filter @eco/api repair:merged-listings [--commit]
  *   node dist/cli/repair-merged-listings.js [--commit]          (inside the api container)
@@ -59,9 +59,6 @@ async function listingOf(tx: Tx, sourceId: string) {
   const r = await recordOf(tx, sourceId);
   if (!r?.entityId) return null;
   return tx.business.findUnique({ where: { id: r.entityId }, include: { translations: true, categories: true, ecoActions: true } });
-}
-async function audit(tx: Tx, entityId: string, action: string, after: Prisma.InputJsonValue) {
-  await tx.auditLog.create({ data: { action, entityType: 'business', entityId, after, userAgent: 'cli/repair-merged-listings' } });
 }
 async function relink(tx: Tx, sourceId: string, entityId: string, notes: string) {
   const r = await recordOf(tx, sourceId);
@@ -124,7 +121,6 @@ async function main() {
       const biz = await createCopy(tx, ptt, { sourceId: b.rec, en: b.en, km: b.km, slug, lat: b.lat, lng: b.lng, provinceId: province.id, districtId: nearestDistrict(province, b.lat, b.lng), approximate: false });
       await relink(tx, b.rec, biz.id, 'Own listing restored on 2026-12-14 (had been merged into another branch). Location from the old Google map.');
       await relink(tx, b.battery, biz.id, 'Merged into the listing for the same station (old map battery point).');
-      await audit(tx, biz.id, 'migration.repair', { created: b.en, sourceIds: [b.rec, b.battery] });
     }
 
     // 2. Stations already listed through their battery point.
@@ -139,7 +135,6 @@ async function main() {
       await setNames(tx, target.id, s.en, s.km);
       if (s.slug && target.slug !== s.slug) await tx.business.update({ where: { id: target.id }, data: { slug: await freeSlug(tx, s.slug) } });
       await relink(tx, s.rec, target.id, 'Merged into the listing for the same station (old map battery point).');
-      await audit(tx, target.id, 'migration.repair', { renamed: s.en, linked: s.rec });
     }
 
     // 3. Khmer-only name with the generic slug.
@@ -150,7 +145,6 @@ async function main() {
       if (!commit) continue;
       await setNames(tx, b.id, r.en, r.km);
       await tx.business.update({ where: { id: b.id }, data: { slug: await freeSlug(tx, r.slug) } });
-      await audit(tx, b.id, 'migration.repair', { renamed: r.en });
     }
 
     // 4. Branch in another province.
@@ -167,7 +161,6 @@ async function main() {
       if (!commit) continue;
       const biz = await createCopy(tx, tpl, { sourceId: o.rec, en, slug, lat, lng, provinceId: province.id, approximate: true });
       await relink(tx, o.rec, biz.id, 'Own listing restored on 2026-12-14 (had been merged into the Phnom Penh shop). Location approximate (province centre): set the exact pin before publishing.');
-      await audit(tx, biz.id, 'migration.repair', { created: en, province: o.province, sourceIds: [o.rec] });
     }
 
     // 5. Battery points listed next to the business they belong to (same name, within 100 m).
@@ -190,8 +183,6 @@ async function main() {
       await tx.businessCategory.createMany({ data: bat.categories.map((c) => ({ businessId: keep.id, categoryId: c.categoryId })), skipDuplicates: true });
       await tx.migrationRecord.updateMany({ where: { entityId: bat.id }, data: { entityId: keep.id, notes: 'Merged into the listing for the same place (old map battery point).' } });
       await tx.business.update({ where: { id: bat.id }, data: { status: 'ARCHIVED', deletedAt: new Date() } });
-      await audit(tx, keep.id, 'migration.repair', { mergedBatteryPoint: bat.slug });
-      await audit(tx, bat.id, 'migration.repair', { archived: true, mergedInto: keep.id });
     }
 
     // 6. Migration records of the deleted sample import (development test rows).

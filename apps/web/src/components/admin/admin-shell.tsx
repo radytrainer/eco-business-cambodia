@@ -1,6 +1,6 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, BookOpen, Building2, Calculator, Download, FileClock, Flag, Inbox, Landmark, Tags, Users, FileInput } from 'lucide-react';
+import { BarChart3, BookOpen, Building2, Calculator, Download, Flag, Inbox, Landmark, Tags, Users, FileInput } from 'lucide-react';
 import * as React from 'react';
 import { PERMISSIONS, type PermissionKey, type PageMeta } from '@eco/shared-types';
 import { Link, usePathname } from '@/i18n/navigation';
@@ -22,7 +22,6 @@ const NAV: { href: string; label: string; icon: React.ComponentType<{ className?
   { href: '/admin/attribution', label: 'Attribution & settings', icon: Landmark, perm: PERMISSIONS.PARTNER_MANAGE },
   { href: '/admin/messages', label: 'Contact messages', icon: Inbox, perm: PERMISSIONS.CONTENT_MANAGE },
   { href: '/admin/migration', label: 'Content migration', icon: FileInput, perm: PERMISSIONS.ATTRIBUTION_MANAGE },
-  { href: '/admin/audit', label: 'Audit log', icon: FileClock, perm: PERMISSIONS.AUDIT_READ },
   { href: '/admin/exports', label: 'Exports', icon: Download, perm: PERMISSIONS.EXPORT_DATA },
 ];
 

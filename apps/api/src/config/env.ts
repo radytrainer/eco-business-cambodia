@@ -19,6 +19,9 @@ const envSchema = z.object({
   S3_PUBLIC_BASE_URL: z.string().optional(),
   MAIL_DRIVER: z.enum(['console', 'ses']).default('console'),
   MAIL_FROM: z.string().default('no-reply@eco-business-cambodia.com'),
+  /** Visitor numbers in the admin overview; both empty = off. See docs/deployment/google-analytics.md. */
+  GA_PROPERTY_ID: z.string().trim().optional(),
+  GA_SERVICE_ACCOUNT_KEY_BASE64: z.string().trim().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

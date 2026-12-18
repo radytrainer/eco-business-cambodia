@@ -3,8 +3,8 @@
  *
  *   pnpm --filter @eco/api exec dotenv -e ../../.env -- ts-node --transpile-only src/cli/merge-eco-actions.ts [--commit]
  *
- * Reversible: merged items are hidden (isActive=false), not deleted; every business link moved and
- * every rename is written to the audit log with before/after values. Dry run unless --commit.
+ * Merged items are hidden (isActive=false), not deleted. The old names and moved business links are
+ * not recorded, so take a database backup first. Dry run unless --commit.
  */
 import { PrismaClient } from '@prisma/client';
 
@@ -47,7 +47,6 @@ async function main() {
   const commit = process.argv.includes('--commit');
   const p = new PrismaClient();
   try {
-    const actor = await p.user.findFirst({ where: { deletedAt: null, status: 'ACTIVE', roles: { some: { role: { key: 'SUPER_ADMIN' } } } }, select: { id: true } });
     for (const m of MERGES) {
       const target = await p.ecoAction.findUniqueOrThrow({ where: { slug: m.into } });
       for (const slug of m.from) {
@@ -61,7 +60,6 @@ async function main() {
           await tx.businessEcoAction.createMany({ data: ids.map((businessId) => ({ businessId, ecoActionId: target.id })), skipDuplicates: true });
           await tx.businessEcoAction.deleteMany({ where: { ecoActionId: src.id } });
           await tx.ecoAction.update({ where: { id: src.id }, data: { isActive: false } });
-          await tx.auditLog.create({ data: { actorId: actor?.id, action: 'eco_action.merge', entityType: 'eco_action', entityId: src.id, before: { slug: src.slug, nameEn: src.nameEn, businessIds: ids }, after: { mergedInto: target.slug, isActive: false }, userAgent: 'cli/merge-eco-actions' } });
         });
       }
     }
@@ -70,10 +68,7 @@ async function main() {
       if (!a || a.nameEn === r.nameEn) continue;
       console.log(`${commit ? 'rename' : 'would rename'} "${a.nameEn}" → "${r.nameEn}"`);
       if (!commit) continue;
-      await p.$transaction([
-        p.ecoAction.update({ where: { id: a.id }, data: { nameEn: r.nameEn } }),
-        p.auditLog.create({ data: { actorId: actor?.id, action: 'eco_action.rename', entityType: 'eco_action', entityId: a.id, before: { nameEn: a.nameEn }, after: { nameEn: r.nameEn }, userAgent: 'cli/merge-eco-actions' } }),
-      ]);
+      await p.ecoAction.update({ where: { id: a.id }, data: { nameEn: r.nameEn } });
     }
     for (const [group, slugs] of Object.entries(REGROUP) as [keyof typeof REGROUP, string[]][]) {
       for (const slug of slugs) {
@@ -82,10 +77,7 @@ async function main() {
         if (a.group === group) continue;
         console.log(`${commit ? 'move' : 'would move'} "${a.nameEn}" ${a.group} → ${group}`);
         if (!commit) continue;
-        await p.$transaction([
-          p.ecoAction.update({ where: { id: a.id }, data: { group } }),
-          p.auditLog.create({ data: { actorId: actor?.id, action: 'eco_action.regroup', entityType: 'eco_action', entityId: a.id, before: { group: a.group }, after: { group }, userAgent: 'cli/merge-eco-actions' } }),
-        ]);
+        await p.ecoAction.update({ where: { id: a.id }, data: { group } });
       }
     }
     if (!commit) console.log('\nDry run only. Re-run with --commit.');

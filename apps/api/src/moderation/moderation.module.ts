@@ -3,12 +3,11 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
 import { PERMISSIONS } from '@eco/shared-types';
 import { adminBusinessQuerySchema, businessLocationSchema, businessUpsertSchema, paginationQuerySchema, reportQuerySchema, reportUpdateSchema, reviewDecisionSchema, verifySchema, z } from '@eco/validation';
-import { CurrentUser, ReqCtx, RequirePermissions } from '../common/decorators';
+import { CurrentUser, RequirePermissions } from '../common/decorators';
 import { ApiZodBody, ApiZodQuery, ZBody, ZQuery } from '../common/pipes/zod.pipe';
 import { paged } from '../common/interceptors/envelope.interceptor';
-import type { AuthUser, RequestContext } from '../common/request-context';
+import type { AuthUser } from '../common/request-context';
 import { PrismaService } from '../prisma/prisma.service';
-import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PermissionService } from '../auth/permission.service';
 import { BusinessesService } from '../businesses/businesses.service';
@@ -23,7 +22,6 @@ const NEEDS_PIN_NOTE = 'Location approximate';
 export class ModerationService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly perms: PermissionService,
     private readonly businesses: BusinessesService,
@@ -57,7 +55,7 @@ export class ModerationService {
     );
   }
 
-  async review(id: string, d: Decision, ctx: RequestContext) {
+  async review(id: string, d: Decision) {
     const b = await this.prisma.business.findFirst({ where: { id, deletedAt: null } });
     if (!b) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Business not found' });
     if (b.status !== 'SUBMITTED') throw new ConflictException({ code: 'INVALID_STATE', message: 'Only submitted businesses can be reviewed' });
@@ -67,7 +65,6 @@ export class ModerationService {
         where: { id },
         data: approve ? { status: 'PUBLISHED', publishedAt: b.publishedAt ?? new Date(), rejectionReason: null } : { status: 'REJECTED', rejectionReason: d.note ?? 'Rejected by moderator' },
       });
-      await this.audit.log(ctx, { action: approve ? 'business.approve' : 'business.reject', entityType: 'business', entityId: id, before: { status: b.status }, after: { status: approve ? 'PUBLISHED' : 'REJECTED', note: d.note } }, tx);
     });
     await this.businesses.invalidateCaches();
     if (b.ownerId)
@@ -106,7 +103,7 @@ export class ModerationService {
   }
 
   /** Sets the exact pin; with `publish`, a listing waiting for review goes live at the same time. */
-  async setLocation(id: string, l: z.output<typeof businessLocationSchema>, ctx: RequestContext) {
+  async setLocation(id: string, l: z.output<typeof businessLocationSchema>) {
     const b = await this.prisma.business.findFirst({ where: { id, deletedAt: null } });
     if (!b) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Business not found' });
     if (l.publish && b.status !== 'SUBMITTED') throw new ConflictException({ code: 'INVALID_STATE', message: 'Only listings waiting for review can be published here' });
@@ -118,37 +115,33 @@ export class ModerationService {
       for (const r of recs) {
         await tx.migrationRecord.update({ where: { id: r.id }, data: { notes: `${r.notes!.replace(NEEDS_PIN_NOTE, 'Location was approximate')} Exact pin set by an administrator on ${today}.`.slice(0, 1000) } });
       }
-      await this.audit.log(ctx, { action: 'business.location', entityType: 'business', entityId: id, before: { latitude: Number(b.latitude), longitude: Number(b.longitude) }, after: { latitude: l.latitude, longitude: l.longitude } }, tx);
     });
-    if (l.publish) return this.review(id, { decision: 'APPROVE', note: undefined }, ctx);
+    if (l.publish) return this.review(id, { decision: 'APPROVE', note: undefined });
     await this.businesses.invalidateCaches();
     return { ok: true };
   }
 
-  async verify(id: string, v: z.output<typeof verifySchema>, user: AuthUser, ctx: RequestContext) {
+  async verify(id: string, v: z.output<typeof verifySchema>, user: AuthUser) {
     const b = await this.prisma.business.findFirst({ where: { id, deletedAt: null } });
     if (!b) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Business not found' });
     if (v.verified && b.status !== 'PUBLISHED') throw new ConflictException({ code: 'INVALID_STATE', message: 'Only published businesses can be verified' });
     await this.prisma.$transaction(async (tx) => {
       await tx.business.update({ where: { id }, data: { isVerified: v.verified, verifiedAt: v.verified ? new Date() : null } });
       await tx.businessVerification.create({ data: { businessId: id, verified: v.verified, method: v.method, note: v.note ?? null, verifiedById: user.id } });
-      await this.audit.log(ctx, { action: v.verified ? 'business.verify' : 'business.unverify', entityType: 'business', entityId: id, after: v }, tx);
     });
     await this.businesses.invalidateCaches();
     if (b.ownerId && v.verified) await this.notifications.notify(b.ownerId, 'business.verified', 'Your business has been verified', undefined, { businessId: id, slug: b.slug });
     return { ok: true };
   }
 
-  async setFeatured(id: string, featured: boolean, ctx: RequestContext) {
+  async setFeatured(id: string, featured: boolean) {
     await this.prisma.business.update({ where: { id }, data: { isFeatured: featured } });
-    await this.audit.log(ctx, { action: 'business.feature', entityType: 'business', entityId: id, after: { featured } });
     await this.businesses.invalidateCaches();
     return { ok: true };
   }
 
-  async archive(id: string, ctx: RequestContext) {
-    const b = await this.prisma.business.update({ where: { id }, data: { status: 'ARCHIVED', deletedAt: new Date() } });
-    await this.audit.log(ctx, { action: 'business.delete', entityType: 'business', entityId: id, before: { status: b.status } });
+  async archive(id: string) {
+    await this.prisma.business.update({ where: { id }, data: { status: 'ARCHIVED', deletedAt: new Date() } });
     await this.businesses.invalidateCaches();
     return { ok: true };
   }
@@ -169,16 +162,15 @@ export class ModerationService {
     return paged(rows.map((r) => ({ id: r.id, createdAt: r.createdAt, payload: r.payload, submittedBy: r.submittedBy, business: toCard(r.business, 'en') })), q.page, q.pageSize, total);
   }
 
-  async decideChange(id: string, d: Decision, user: AuthUser, ctx: RequestContext) {
+  async decideChange(id: string, d: Decision, user: AuthUser) {
     const cr = await this.prisma.businessChangeRequest.findUnique({ where: { id }, include: { business: true } });
     if (!cr) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Change request not found' });
     if (cr.status !== 'PENDING') throw new ConflictException({ code: 'INVALID_STATE', message: 'Change request already decided' });
     if (d.decision === 'APPROVE') {
       const payload = businessUpsertSchema.parse(cr.payload); // re-validate stored payload
-      await this.businesses.applyUpdate(cr.businessId, payload, ctx);
+      await this.businesses.applyUpdate(cr.businessId, payload);
     }
     await this.prisma.businessChangeRequest.update({ where: { id }, data: { status: d.decision === 'APPROVE' ? 'APPROVED' : 'REJECTED', reviewedById: user.id, reviewedAt: new Date(), reviewNote: d.note ?? null } });
-    await this.audit.log(ctx, { action: `change_request.${d.decision.toLowerCase()}`, entityType: 'business_change_request', entityId: id, after: { note: d.note } });
     await this.notifications.notify(cr.submittedById, 'business.change_decided', d.decision === 'APPROVE' ? 'Your business update was approved' : 'Your business update was not approved', d.note ?? undefined, { businessId: cr.businessId, slug: cr.business.slug });
     return { ok: true };
   }
@@ -193,7 +185,7 @@ export class ModerationService {
     return paged(rows.map((r) => ({ id: r.id, evidence: r.evidence, createdAt: r.createdAt, user: r.user, business: toCard(r.business, 'en') })), q.page, q.pageSize, total);
   }
 
-  async decideClaim(id: string, d: Decision, user: AuthUser, ctx: RequestContext) {
+  async decideClaim(id: string, d: Decision, user: AuthUser) {
     const c = await this.prisma.businessClaim.findUnique({ where: { id }, include: { business: true } });
     if (!c) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Claim not found' });
     if (c.status !== 'PENDING') throw new ConflictException({ code: 'INVALID_STATE', message: 'Claim already decided' });
@@ -207,7 +199,6 @@ export class ModerationService {
         await tx.userRole.upsert({ where: { userId_roleId: { userId: c.userId, roleId: role.id } }, create: { userId: c.userId, roleId: role.id }, update: {} });
         await tx.businessClaim.updateMany({ where: { businessId: c.businessId, status: 'PENDING', id: { not: id } }, data: { status: 'REJECTED', reviewNote: 'Another claim was approved', reviewedAt: new Date() } });
       }
-      await this.audit.log(ctx, { action: approve ? 'claim.approve' : 'claim.reject', entityType: 'business_claim', entityId: id, after: { businessId: c.businessId, userId: c.userId } }, tx);
     });
     await this.perms.invalidate(c.userId);
     await this.notifications.notify(c.userId, 'business.claim_decided', approve ? 'Your ownership claim was approved' : 'Your ownership claim was not approved', d.note ?? undefined, { businessId: c.businessId });
@@ -229,13 +220,12 @@ export class ModerationService {
     );
   }
 
-  async updateReport(id: string, u: z.output<typeof reportUpdateSchema>, user: AuthUser, ctx: RequestContext) {
+  async updateReport(id: string, u: z.output<typeof reportUpdateSchema>, user: AuthUser) {
     const done = u.status === 'RESOLVED' || u.status === 'DISMISSED';
     const r = await this.prisma.businessReport.update({
       where: { id },
       data: { status: u.status, resolutionNote: u.resolutionNote ?? null, resolvedById: done ? user.id : null, resolvedAt: done ? new Date() : null },
     });
-    await this.audit.log(ctx, { action: 'report.update', entityType: 'business_report', entityId: id, after: u });
     if (done && r.reporterId) await this.notifications.notify(r.reporterId, 'report.resolved', 'Thanks — your report has been reviewed', u.resolutionNote ?? undefined, { businessId: r.businessId });
     return { ok: true };
   }
@@ -265,37 +255,37 @@ export class ModerationController {
   @RequirePermissions(PERMISSIONS.BUSINESS_REVIEW)
   @Patch('businesses/:id/location')
   @ApiZodBody(businessLocationSchema)
-  setLocation(@Param('id', ParseUUIDPipe) id: string, @ZBody(businessLocationSchema) l: z.output<typeof businessLocationSchema>, @ReqCtx() ctx: RequestContext) {
-    return this.svc.setLocation(id, l, ctx);
+  setLocation(@Param('id', ParseUUIDPipe) id: string, @ZBody(businessLocationSchema) l: z.output<typeof businessLocationSchema>) {
+    return this.svc.setLocation(id, l);
   }
 
   @RequirePermissions(PERMISSIONS.BUSINESS_REVIEW)
   @Post('businesses/:id/review')
   @HttpCode(200)
   @ApiZodBody(reviewDecisionSchema)
-  review(@Param('id', ParseUUIDPipe) id: string, @ZBody(reviewDecisionSchema) d: Decision, @ReqCtx() ctx: RequestContext) {
-    return this.svc.review(id, d, ctx);
+  review(@Param('id', ParseUUIDPipe) id: string, @ZBody(reviewDecisionSchema) d: Decision) {
+    return this.svc.review(id, d);
   }
 
   @RequirePermissions(PERMISSIONS.BUSINESS_VERIFY)
   @Post('businesses/:id/verify')
   @HttpCode(200)
   @ApiZodBody(verifySchema)
-  verify(@Param('id', ParseUUIDPipe) id: string, @ZBody(verifySchema) v: z.output<typeof verifySchema>, @CurrentUser() user: AuthUser, @ReqCtx() ctx: RequestContext) {
-    return this.svc.verify(id, v, user, ctx);
+  verify(@Param('id', ParseUUIDPipe) id: string, @ZBody(verifySchema) v: z.output<typeof verifySchema>, @CurrentUser() user: AuthUser) {
+    return this.svc.verify(id, v, user);
   }
 
   @RequirePermissions(PERMISSIONS.BUSINESS_FEATURE)
   @Patch('businesses/:id/feature')
   @ApiZodBody(featureSchema)
-  feature(@Param('id', ParseUUIDPipe) id: string, @ZBody(featureSchema) b: { featured: boolean }, @ReqCtx() ctx: RequestContext) {
-    return this.svc.setFeatured(id, b.featured, ctx);
+  feature(@Param('id', ParseUUIDPipe) id: string, @ZBody(featureSchema) b: { featured: boolean }) {
+    return this.svc.setFeatured(id, b.featured);
   }
 
   @RequirePermissions(PERMISSIONS.BUSINESS_DELETE_ANY)
   @Delete('businesses/:id')
-  archive(@Param('id', ParseUUIDPipe) id: string, @ReqCtx() ctx: RequestContext) {
-    return this.svc.archive(id, ctx);
+  archive(@Param('id', ParseUUIDPipe) id: string) {
+    return this.svc.archive(id);
   }
 
   @RequirePermissions(PERMISSIONS.BUSINESS_REVIEW)
@@ -308,8 +298,8 @@ export class ModerationController {
   @Post('change-requests/:id/decision')
   @HttpCode(200)
   @ApiZodBody(reviewDecisionSchema)
-  decideChange(@Param('id', ParseUUIDPipe) id: string, @ZBody(reviewDecisionSchema) d: Decision, @CurrentUser() user: AuthUser, @ReqCtx() ctx: RequestContext) {
-    return this.svc.decideChange(id, d, user, ctx);
+  decideChange(@Param('id', ParseUUIDPipe) id: string, @ZBody(reviewDecisionSchema) d: Decision, @CurrentUser() user: AuthUser) {
+    return this.svc.decideChange(id, d, user);
   }
 
   @RequirePermissions(PERMISSIONS.BUSINESS_REVIEW)
@@ -322,8 +312,8 @@ export class ModerationController {
   @Post('claims/:id/decision')
   @HttpCode(200)
   @ApiZodBody(reviewDecisionSchema)
-  decideClaim(@Param('id', ParseUUIDPipe) id: string, @ZBody(reviewDecisionSchema) d: Decision, @CurrentUser() user: AuthUser, @ReqCtx() ctx: RequestContext) {
-    return this.svc.decideClaim(id, d, user, ctx);
+  decideClaim(@Param('id', ParseUUIDPipe) id: string, @ZBody(reviewDecisionSchema) d: Decision, @CurrentUser() user: AuthUser) {
+    return this.svc.decideClaim(id, d, user);
   }
 
   @RequirePermissions(PERMISSIONS.REPORT_MODERATE)
@@ -336,8 +326,8 @@ export class ModerationController {
   @RequirePermissions(PERMISSIONS.REPORT_MODERATE)
   @Patch('reports/:id')
   @ApiZodBody(reportUpdateSchema)
-  updateReport(@Param('id', ParseUUIDPipe) id: string, @ZBody(reportUpdateSchema) u: z.output<typeof reportUpdateSchema>, @CurrentUser() user: AuthUser, @ReqCtx() ctx: RequestContext) {
-    return this.svc.updateReport(id, u, user, ctx);
+  updateReport(@Param('id', ParseUUIDPipe) id: string, @ZBody(reportUpdateSchema) u: z.output<typeof reportUpdateSchema>, @CurrentUser() user: AuthUser) {
+    return this.svc.updateReport(id, u, user);
   }
 }
 

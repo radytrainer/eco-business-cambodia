@@ -7,12 +7,11 @@ import sharp from 'sharp';
 import { sniffImage } from './sniff-image';
 import { PERMISSIONS, PERMISSION_STATUSES } from '@eco/shared-types';
 import { paginationQuerySchema, z } from '@eco/validation';
-import { CurrentUser, ReqCtx, RequirePermissions } from '../common/decorators';
+import { CurrentUser, RequirePermissions } from '../common/decorators';
 import { ZBody, ZQuery } from '../common/pipes/zod.pipe';
 import { paged } from '../common/interceptors/envelope.interceptor';
-import type { AuthUser, RequestContext } from '../common/request-context';
+import type { AuthUser } from '../common/request-context';
 import { PrismaService } from '../prisma/prisma.service';
-import { AuditService } from '../audit/audit.service';
 import { StorageService } from './storage.service';
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -32,7 +31,6 @@ export class MediaController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
-    private readonly audit: AuditService,
   ) {}
 
   /**
@@ -45,7 +43,7 @@ export class MediaController {
   @ApiConsumes('multipart/form-data')
   @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' }, altText: { type: 'string' } } } })
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_BYTES, files: 1 } }))
-  async upload(@UploadedFile() file: Express.Multer.File | undefined, @Body() body: Record<string, string>, @CurrentUser() user: AuthUser, @ReqCtx() ctx: RequestContext) {
+  async upload(@UploadedFile() file: Express.Multer.File | undefined, @Body() body: Record<string, string>, @CurrentUser() user: AuthUser) {
     if (!file) throw new BadRequestException({ code: 'NO_FILE', message: 'No file uploaded' });
     // The type comes from the file's own bytes, never from its name or the Content-Type the client sent.
     const mime = sniffImage(file.buffer);
@@ -66,7 +64,6 @@ export class MediaController {
     const m = await this.prisma.mediaFile.create({
       data: { storageKey: key, url, mimeType: 'image/webp', sizeBytes: out.info.size, width: out.info.width, height: out.info.height, altText: meta.altText, uploadedById: user.id },
     });
-    await this.audit.log(ctx, { action: 'media.upload', entityType: 'media', entityId: m.id });
     return { id: m.id, url: m.url, width: m.width, height: m.height };
   }
 
@@ -84,20 +81,18 @@ export class MediaController {
   /** Record source / licence / permission status (IP checklist). */
   @RequirePermissions(PERMISSIONS.MEDIA_MANAGE)
   @Patch('admin/media/:id')
-  async updateMeta(@Param('id', ParseUUIDPipe) id: string, @ZBody(metaSchema) b: z.output<typeof metaSchema>, @ReqCtx() ctx: RequestContext) {
+  async updateMeta(@Param('id', ParseUUIDPipe) id: string, @ZBody(metaSchema) b: z.output<typeof metaSchema>) {
     const m = await this.prisma.mediaFile.update({ where: { id }, data: b });
-    await this.audit.log(ctx, { action: 'media.update', entityType: 'media', entityId: id, after: b });
     return m;
   }
 
   @Delete('media/:id')
-  async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser, @ReqCtx() ctx: RequestContext) {
+  async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
     const m = await this.prisma.mediaFile.findFirst({ where: { id, deletedAt: null } });
     if (!m) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Media not found' });
     if (m.uploadedById !== user.id && !user.permissions.includes(PERMISSIONS.MEDIA_MANAGE)) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Not allowed' });
     await this.prisma.mediaFile.update({ where: { id }, data: { deletedAt: new Date() } });
     await this.storage.remove(m.storageKey);
-    await this.audit.log(ctx, { action: 'media.delete', entityType: 'media', entityId: id });
     return { ok: true };
   }
 }

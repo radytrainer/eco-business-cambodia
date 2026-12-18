@@ -6,7 +6,6 @@ import type { AuthTokensDto, PermissionKey, RoleKey, UserDto } from '@eco/shared
 import type { z } from 'zod';
 import type { loginSchema, registerSchema } from '@eco/validation';
 import { PrismaService } from '../prisma/prisma.service';
-import { AuditService } from '../audit/audit.service';
 import { PermissionService } from './permission.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RedisService } from '../redis/redis.service';
@@ -39,7 +38,6 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly perms: PermissionService,
-    private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly redis: RedisService,
   ) {}
@@ -52,7 +50,6 @@ export class AuthService {
     const user = await this.prisma.user.create({
       data: { email: input.email, name: input.name, locale: input.locale, passwordHash, roles: { create: { roleId: userRole.id } } },
     });
-    await this.audit.log({ ...ctx, userId: user.id }, { action: 'user.register', entityType: 'user', entityId: user.id });
     return this.issue(user.id, ctx);
   }
 
@@ -72,7 +69,6 @@ export class AuthService {
     const ok = await argon2.verify(user.passwordHash, input.password);
     if (!ok) {
       if ((await this.loginFailed(key)) === LOGIN_MAX_FAILURES) {
-        await this.audit.log({ ...ctx, userId: user.id }, { action: 'auth.login_locked', entityType: 'user', entityId: user.id, after: { minutes: LOGIN_LOCK_SECONDS / 60 } });
       }
       throw new UnauthorizedException({ code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' });
     }
@@ -103,7 +99,6 @@ export class AuthService {
     if (!stored) throw new UnauthorizedException({ code: 'INVALID_REFRESH_TOKEN', message: 'Invalid refresh token' });
     if (stored.revokedAt) {
       await this.prisma.refreshToken.updateMany({ where: { familyId: stored.familyId, revokedAt: null }, data: { revokedAt: new Date() } });
-      await this.audit.log({ ...ctx, userId: stored.userId }, { action: 'auth.refresh_reuse_detected', entityType: 'user', entityId: stored.userId });
       throw new UnauthorizedException({ code: 'REFRESH_TOKEN_REUSED', message: 'Session expired, please log in again' });
     }
     if (stored.expiresAt < new Date()) throw new UnauthorizedException({ code: 'REFRESH_TOKEN_EXPIRED', message: 'Session expired' });
@@ -154,7 +149,7 @@ export class AuthService {
     return { accessToken, accessTokenExpiresIn: ttlToSeconds(e.JWT_ACCESS_TTL), refreshToken, user: await this.me(userId) };
   }
 
-  async changePassword(userId: string, current: string, next: string, ctx: RequestContext) {
+  async changePassword(userId: string, current: string, next: string) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     if (!(await argon2.verify(user.passwordHash, current)))
       throw new UnauthorizedException({ code: 'INVALID_CREDENTIALS', message: 'Current password is incorrect' });
@@ -162,7 +157,6 @@ export class AuthService {
       this.prisma.user.update({ where: { id: userId }, data: { passwordHash: await argon2.hash(next, { type: argon2.argon2id }) } }),
       this.prisma.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } }),
     ]);
-    await this.audit.log(ctx, { action: 'user.password_change', entityType: 'user', entityId: userId });
   }
 
   /**
@@ -195,11 +189,10 @@ export class AuthService {
       "If you didn't ask for this, you can ignore this email; your password won't change.",
     ].join('\n');
     await this.notifications.sendEmail(user.email, subject, text);
-    await this.audit.log({ ...ctx, userId: user.id }, { action: 'user.password_reset_requested', entityType: 'user', entityId: user.id });
   }
 
   /** Completes a reset: single-use token, sets a new argon2id hash and signs out every session. */
-  async resetPassword(token: string, password: string, ctx: RequestContext) {
+  async resetPassword(token: string, password: string) {
     const stored = await this.prisma.passwordResetToken.findUnique({ where: { tokenHash: sha256(token) }, include: { user: true } });
     if (!stored || stored.usedAt || stored.expiresAt < new Date() || stored.user.deletedAt || stored.user.status !== 'ACTIVE')
       throw new BadRequestException({ code: 'INVALID_RESET_TOKEN', message: 'This reset link is invalid or has expired' });
@@ -215,6 +208,5 @@ export class AuthService {
       await tx.refreshToken.updateMany({ where: { userId: stored.userId, revokedAt: null }, data: { revokedAt: now } });
     });
     await this.redis.client.del(failKey(stored.user.email)).catch(() => undefined); // the owner can log in right away
-    await this.audit.log({ ...ctx, userId: stored.userId }, { action: 'user.password_reset', entityType: 'user', entityId: stored.userId });
   }
 }

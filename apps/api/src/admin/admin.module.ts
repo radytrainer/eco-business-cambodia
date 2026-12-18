@@ -3,15 +3,15 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
 import type { Response } from 'express';
 import ExcelJS from 'exceljs';
-import { PERMISSIONS, ROLE_KEYS, type AdminOverviewDto, type RoleKey } from '@eco/shared-types';
-import { adminUserQuerySchema, adminUserUpdateSchema, auditQuerySchema, paginationQuerySchema, z } from '@eco/validation';
-import { CurrentUser, ReqCtx, RequirePermissions } from '../common/decorators';
+import { PERMISSIONS, ROLE_KEYS, type AdminOverviewDto, type AdminVisitorsDto, type RoleKey } from '@eco/shared-types';
+import { adminUserQuerySchema, adminUserUpdateSchema, paginationQuerySchema, z } from '@eco/validation';
+import { CurrentUser, RequirePermissions } from '../common/decorators';
 import { ApiZodBody, ApiZodQuery, ZBody, ZQuery } from '../common/pipes/zod.pipe';
 import { paged } from '../common/interceptors/envelope.interceptor';
-import type { AuthUser, RequestContext } from '../common/request-context';
+import type { AuthUser } from '../common/request-context';
 import { PrismaService } from '../prisma/prisma.service';
-import { AuditService } from '../audit/audit.service';
 import { PermissionService } from '../auth/permission.service';
+import { GoogleAnalyticsModule, GoogleAnalyticsService } from '../analytics/google-analytics.service';
 
 const PRIVILEGED: RoleKey[] = ['ADMIN', 'SUPER_ADMIN'];
 import { csvEscape } from '../common/csv';
@@ -34,9 +34,15 @@ const migrationQuery = paginationQuerySchema.extend({
 export class AdminController {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly audit: AuditService,
     private readonly perms: PermissionService,
+    private readonly analytics: GoogleAnalyticsService,
   ) {}
+
+  @RequirePermissions(PERMISSIONS.ANALYTICS_READ)
+  @Get('visitors')
+  visitors(): Promise<AdminVisitorsDto> {
+    return this.analytics.visitors();
+  }
 
   @RequirePermissions(PERMISSIONS.ANALYTICS_READ)
   @Get('overview')
@@ -112,7 +118,7 @@ export class AdminController {
   @RequirePermissions(PERMISSIONS.USER_MANAGE)
   @Patch('users/:id')
   @ApiZodBody(adminUserUpdateSchema)
-  async updateUser(@Param('id', ParseUUIDPipe) id: string, @ZBody(adminUserUpdateSchema) b: z.output<typeof adminUserUpdateSchema>, @CurrentUser() actor: AuthUser, @ReqCtx() ctx: RequestContext) {
+  async updateUser(@Param('id', ParseUUIDPipe) id: string, @ZBody(adminUserUpdateSchema) b: z.output<typeof adminUserUpdateSchema>, @CurrentUser() actor: AuthUser) {
     if (id === actor.id) throw new BadRequestException({ code: 'SELF_MODIFICATION', message: 'You cannot change your own roles or status' });
     const target = await this.prisma.user.findFirst({ where: { id, deletedAt: null }, include: { roles: { include: { role: true } } } });
     if (!target) throw new NotFoundException({ code: 'NOT_FOUND', message: 'User not found' });
@@ -131,7 +137,6 @@ export class AdminController {
         await tx.user.update({ where: { id }, data: { status: b.status } });
         if (b.status === 'SUSPENDED') await tx.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
       }
-      await this.audit.log(ctx, { action: 'user.update', entityType: 'user', entityId: id, before: { roles: current, status: target.status }, after: b }, tx);
     });
     await this.perms.invalidate(id);
     return { ok: true };
@@ -152,7 +157,7 @@ export class AdminController {
 
   @RequirePermissions(PERMISSIONS.ROLE_MANAGE)
   @Put('roles/:key/permissions')
-  async setRolePermissions(@Param('key') key: string, @ZBody(z.object({ permissions: z.array(z.string().max(80)) })) b: { permissions: string[] }, @ReqCtx() ctx: RequestContext) {
+  async setRolePermissions(@Param('key') key: string, @ZBody(z.object({ permissions: z.array(z.string().max(80)) })) b: { permissions: string[] }) {
     if (!(ROLE_KEYS as readonly string[]).includes(key)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Role not found' });
     if (key === 'SUPER_ADMIN') throw new BadRequestException({ code: 'PROTECTED_ROLE', message: 'Super administrator permissions cannot be reduced' });
     const role = await this.prisma.role.findUniqueOrThrow({ where: { key }, include: { permissions: { include: { permission: true } }, users: { select: { userId: true } } } });
@@ -161,27 +166,8 @@ export class AdminController {
       this.prisma.rolePermission.deleteMany({ where: { roleId: role.id } }),
       this.prisma.rolePermission.createMany({ data: perms.map((p) => ({ roleId: role.id, permissionId: p.id })) }),
     ]);
-    await this.audit.log(ctx, { action: 'role.permissions', entityType: 'role', entityId: role.id, before: role.permissions.map((p) => p.permission.key), after: perms.map((p) => p.key) });
     await Promise.all(role.users.map((u) => this.perms.invalidate(u.userId)));
     return { ok: true };
-  }
-
-  // ---------------- audit
-  @RequirePermissions(PERMISSIONS.AUDIT_READ)
-  @Get('audit-logs')
-  @ApiZodQuery(auditQuerySchema)
-  async auditLogs(@ZQuery(auditQuerySchema) q: z.output<typeof auditQuerySchema>) {
-    const where: Prisma.AuditLogWhereInput = {
-      ...(q.entityType ? { entityType: q.entityType } : {}),
-      ...(q.entityId ? { entityId: q.entityId } : {}),
-      ...(q.actorId ? { actorId: q.actorId } : {}),
-      ...(q.action ? { action: { startsWith: q.action } } : {}),
-    };
-    const [rows, total] = await this.prisma.$transaction([
-      this.prisma.auditLog.findMany({ where, include: { actor: { select: { name: true, email: true } } }, orderBy: { id: 'desc' }, skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
-      this.prisma.auditLog.count({ where }),
-    ]);
-    return paged(rows.map((r) => ({ ...r, id: r.id.toString() })), q.page, q.pageSize, total);
   }
 
   // ---------------- contact messages
@@ -206,23 +192,21 @@ export class AdminController {
   /** Marks a message handled (default) or back to open. Body is optional for older clients. */
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Patch('contact-messages/:id')
-  async markHandled(@Param('id', ParseUUIDPipe) id: string, @ZBody(contactMessageUpdateSchema) b: z.output<typeof contactMessageUpdateSchema>, @ReqCtx() ctx: RequestContext) {
+  async markHandled(@Param('id', ParseUUIDPipe) id: string, @ZBody(contactMessageUpdateSchema) b: z.output<typeof contactMessageUpdateSchema>) {
     const m = await this.prisma.contactMessage.findUnique({ where: { id } });
     if (!m) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Message not found' });
     const handled = b?.handled ?? true;
     await this.prisma.contactMessage.update({ where: { id }, data: { handled } });
-    await this.audit.log(ctx, { action: handled ? 'contact_message.handled' : 'contact_message.reopened', entityType: 'contact_message', entityId: id, before: { handled: m.handled }, after: { handled } });
     return { ok: true, handled };
   }
 
-  /** Deletes a message (e.g. spam). The audit entry keeps who deleted it and when, not the message text. */
+  /** Deletes a message (e.g. spam). */
   @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
   @Delete('contact-messages/:id')
-  async deleteMessage(@Param('id', ParseUUIDPipe) id: string, @ReqCtx() ctx: RequestContext) {
+  async deleteMessage(@Param('id', ParseUUIDPipe) id: string) {
     const m = await this.prisma.contactMessage.findUnique({ where: { id } });
     if (!m) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Message not found' });
     await this.prisma.contactMessage.delete({ where: { id } });
-    await this.audit.log(ctx, { action: 'contact_message.delete', entityType: 'contact_message', entityId: id, before: { createdAt: m.createdAt, handled: m.handled } });
     return { ok: true };
   }
 
@@ -268,7 +252,7 @@ export class AdminController {
   // ---------------- exports (streamed; capped at 50k rows)
   @RequirePermissions(PERMISSIONS.EXPORT_DATA)
   @Get('export/:entity')
-  async export(@Param('entity') entity: string, @ZQuery(exportQuery) q: { format: 'csv' | 'xlsx' }, @Res() res: Response, @ReqCtx() ctx: RequestContext, @CurrentUser() user: AuthUser) {
+  async export(@Param('entity') entity: string, @ZQuery(exportQuery) q: { format: 'csv' | 'xlsx' }, @Res() res: Response, @CurrentUser() user: AuthUser) {
     let columns: string[];
     let rows: Record<string, unknown>[];
     if (entity === 'businesses') {
@@ -301,7 +285,6 @@ export class AdminController {
       rows = data.map((r) => ({ ...r }));
     } else throw new NotFoundException({ code: 'NOT_FOUND', message: 'Unknown export' });
 
-    await this.audit.log(ctx, { action: 'data.export', entityType: entity, after: { format: q.format, rows: rows.length } });
     const filename = `${entity}-${new Date().toISOString().slice(0, 10)}.${q.format}`;
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     if (q.format === 'csv') {
@@ -321,5 +304,5 @@ export class AdminController {
   }
 }
 
-@Module({ controllers: [AdminController] })
+@Module({ imports: [GoogleAnalyticsModule], controllers: [AdminController] })
 export class AdminModule {}

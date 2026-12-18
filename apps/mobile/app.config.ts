@@ -5,6 +5,10 @@ import type { ExpoConfig } from 'expo/config';
 const EXPO_OWNER = 'radypltv';
 const EAS_PROJECT_ID = '4ca120bf-e64e-47ba-93aa-8a511ca30ad8';
 
+// Path to the Firebase settings file for Android (visitor statistics). EAS provides it as a file variable.
+// Without it the app builds and works, but sends no statistics.
+const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
+
 const config: ExpoConfig = {
   name: 'Eco Business Cambodia',
   owner: EXPO_OWNER,
@@ -21,6 +25,7 @@ const config: ExpoConfig = {
   },
   android: {
     package: 'com.ecobusinesscambodia.app',
+    ...(googleServicesFile ? { googleServicesFile } : {}),
     adaptiveIcon: {
       backgroundColor: '#f1f8f3',
       foregroundImage: './assets/android-icon-foreground.png',
@@ -29,7 +34,8 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
     permissions: ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'CAMERA'],
-    blockedPermissions: ['android.permission.RECORD_AUDIO'],
+    // No advertising ID: Google Analytics would otherwise add this permission.
+    blockedPermissions: ['android.permission.RECORD_AUDIO', 'com.google.android.gms.permission.AD_ID'],
     // Restrict this key to the Android app's package + SHA-1 in Google Cloud Console.
     config: { googleMaps: { apiKey: process.env.GOOGLE_MAPS_ANDROID_API_KEY } },
   },

@@ -48,7 +48,7 @@ export function AdminAttribution() {
     <>
       <AdminHeader title="Attribution, partners & settings" description="Footer logos, partner logos and site-wide text." />
       <Alert tone="info" title="Original owner attribution is protected" className="mb-6">
-        Rows marked with a lock (the original site owner&apos;s logo and credit) can only be changed by a super admin with the attribution permission, and every change is audited. Do not remove ownership information without documented authorisation.
+        Rows marked with a lock (the original site owner&apos;s logo and credit) can only be changed by a super admin with the attribution permission. Do not remove ownership information without documented authorisation.
       </Alert>
       {partners.isLoading ? <Skeleton className="h-64" /> : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

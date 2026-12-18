@@ -7,7 +7,6 @@ import { randomUUID } from 'crypto';
 import { env } from './config/env';
 import { PrismaModule } from './prisma/prisma.service';
 import { RedisModule, RedisService } from './redis/redis.service';
-import { AuditModule } from './audit/audit.service';
 import { NotificationsCoreModule } from './notifications/notifications.service';
 import { AuthModule } from './auth/auth.module';
 import { BusinessesModule } from './businesses/businesses.module';
@@ -48,7 +47,6 @@ import { RedisThrottlerStorage } from './common/throttler-redis.storage';
         storage: new RedisThrottlerStorage(redis),
       }),
     }),
-    AuditModule,
     NotificationsCoreModule,
     AuthModule,
     BusinessesModule,

@@ -9,6 +9,7 @@ import { Card, CardBody, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, Skeleton } from '@/components/ui/feedback';
 import { formatDate, formatNumber } from '@/lib/utils';
 import { AdminHeader } from './admin-shell';
+import { VisitorsSection } from './visitors';
 
 export function AdminOverview() {
   const locale = useLocale();
@@ -36,7 +37,9 @@ export function AdminOverview() {
           return href ? <Link key={label} href={href} className="no-underline">{tile}</Link> : tile;
         })}
       </div>
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <VisitorsSection />
+      <h2 className="mt-8 text-lg">Listings and users</h2>
+      <div className="mt-4 grid gap-6 lg:grid-cols-2">
         <ChartFrame title="Listings by category" subtitle="Published" table={{ headers: ['Category', 'Listings'], rows: d.byCategory.map((r) => [r.name, String(r.count)]) }}>
           <BarList data={d.byCategory.map((r) => ({ label: r.name, value: r.count }))} format={n} />
         </ChartFrame>

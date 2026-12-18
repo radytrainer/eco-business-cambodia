@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as React from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useScreenTracking } from '@/lib/analytics';
 import { AuthProvider } from '@/lib/auth';
 import { I18nProvider } from '@/lib/i18n';
 import { colors } from '@/lib/theme';
@@ -10,6 +11,7 @@ import { colors } from '@/lib/theme';
 export const unstable_settings = { anchor: '(tabs)' };
 
 export default function RootLayout() {
+  useScreenTracking();
   const [client] = React.useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: 60_000, retry: 1 } } }));
   return (
     <SafeAreaProvider>

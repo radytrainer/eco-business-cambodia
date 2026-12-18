@@ -50,6 +50,7 @@ nano .env
 | `STORAGE_DRIVER` / `MAIL_DRIVER` | `local` / `console` |
 | `ALLOW_INDEXING` | `false` for a test domain |
 | `NEXT_PUBLIC_SHOW_DEMO_NOTICE` | `false` |
+| `NEXT_PUBLIC_GA_ID`, `GA_PROPERTY_ID`, `GA_SERVICE_ACCOUNT_KEY_BASE64` | optional, for visitor numbers: see [Google Analytics](google-analytics.md) |
 | `PUBLIC_SITE_ORIGIN` | `https://quizkh.store` |
 | `SITE_DOMAIN` | `quizkh.store` |
 

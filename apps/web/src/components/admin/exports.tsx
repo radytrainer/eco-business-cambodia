@@ -26,7 +26,7 @@ export function AdminExports() {
   }
   return (
     <>
-      <AdminHeader title="Exports" description="Downloads are logged in the audit log. Exports contain personal data: store and share them securely." />
+      <AdminHeader title="Exports" description="Exports contain personal data: store and share them securely." />
       <div className="grid gap-4 md:grid-cols-3">
         {ENTITIES.map(([key, label, desc]) => (
           <Card key={key}>

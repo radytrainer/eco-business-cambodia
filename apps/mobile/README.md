@@ -11,6 +11,7 @@ pnpm --filter @eco/mobile start # then press a (Android) or i (iOS)
 
 - **Maps use `expo-maps`, which needs a development build:** run `npx expo run:android` or `npx expo run:ios`, or `eas build --profile development`. Expo Go can run every screen except the map. Android also needs `GOOGLE_MAPS_ANDROID_API_KEY` set at build time; restrict that key to the app's package name and SHA-1.
 - **Push notifications** need a development or EAS build and a physical device (the project ID is in `app.config.ts`).
+- **Visitor statistics** (Android) use Google Analytics through Firebase and need `google-services.json`; without it, and in Expo Go and development builds, nothing is sent. Only the type of screen is reported, never which business or article. Setup: [Google Analytics](../../docs/deployment/google-analytics.md#4-mobile-app-android).
 - **Tokens:** the refresh token is kept in the OS keychain/keystore (`expo-secure-store`). The access token only lives in memory.
 - **Shared code:** the same packages as the web app: `@eco/api-client`, `@eco/shared-types` and `@eco/calculators`. Calculator results match the website exactly.
 - Checks: `pnpm --filter @eco/mobile typecheck` and `npx expo-doctor`.
