@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { CategoryIcon } from '@/components/business/category-icon';
 import { EcoActionsSection } from '@/components/business/eco-actions';
 import { ContactLink, DirectionsMenu, FavoriteButton, SecondaryActions, ShareButton, TrackView } from '@/components/business/business-actions';
+import { PhotoGallery } from '@/components/business/photo-gallery';
 import { EcoMap } from '@/components/map';
 import { cn, DAY_KEYS, formatDate, isOpenNow, localized, SITE_URL } from '@/lib/utils';
 
@@ -161,19 +162,7 @@ export default async function BusinessPage({ params }: { params: Params }) {
               </section>
             )}
 
-            {b.images.length > 0 && (
-              <section id="photos" className="scroll-mt-32">
-                <h2 className="mb-3 text-xl">{t('business.photos')}</h2>
-                <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  {b.images.map((i) => (
-                    <li key={i.id}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={i.url} alt={i.altText ?? i.caption ?? b.name} className="aspect-[4/3] w-full rounded-xl object-cover" loading="lazy" />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
+            {b.images.length > 0 && <PhotoGallery title={b.name} photos={b.images.map((i) => ({ id: i.id, url: i.url, alt: i.altText ?? i.caption ?? b.name, caption: i.caption }))} />}
 
             <section id="location" className="scroll-mt-32">
               <h2 className="mb-3 text-xl">{t('business.location')}</h2>

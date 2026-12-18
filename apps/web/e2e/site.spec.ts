@@ -100,3 +100,25 @@ test('Eco-Biz Directory menu and group tabs keep business types separate', async
   await page.getByRole('button', { name: 'Food & Drink' }).click();
   await expect(page).toHaveURL(/group=food-drink/);
 });
+
+test('business photos open in a full-screen viewer @mobile', async ({ page, request }) => {
+  const api = process.env.E2E_API_URL ?? 'http://localhost:4000/api/v1';
+  const list = (await (await request.get(`${api}/businesses?pageSize=50`)).json()).data as { slug: string }[];
+  let slug: string | undefined;
+  for (const b of list) {
+    const detail = await (await request.get(`${api}/businesses/${b.slug}`)).json();
+    if ((detail.data ?? detail).images.length > 1) { slug = b.slug; break; }
+  }
+  test.skip(!slug, 'no business with two or more photos');
+
+  await page.goto(`/en/business/${slug}`);
+  const second = page.locator('#photos').getByRole('button', { name: /^View photo 2 of/ });
+  await second.click();
+  const viewer = page.getByRole('dialog');
+  await expect(viewer.getByText(/^Photo 2 of/)).toBeAttached();
+  await page.keyboard.press('ArrowLeft');
+  await expect(viewer.getByText(/^Photo 1 of/)).toBeAttached();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toBeHidden();
+  await expect(second).toBeFocused();
+});
