@@ -434,16 +434,27 @@ export const settingsUpdateSchema = z.object({
   siteName: trimmed(120).min(2).optional(),
   copyrightText: trimmed(300).min(2).optional(),
   attributionNote: optionalText(500),
-  contactEmail: z.email().nullable().optional(),
-  social: z
-    .object({
-      facebook: optionalUrl,
-      instagram: optionalUrl,
-      youtube: optionalUrl,
-      telegram: optionalUrl,
-    })
-    .partial()
-    .optional(),
+});
+
+/** A link to our page on one platform. "facebook.com/page" gets https:// added; empty means "not shown". */
+const socialLink = (name: string, example: string, hosts: RegExp) =>
+  z
+    .string()
+    .trim()
+    .max(500)
+    .nullish()
+    .transform((v) => (v ? withHttps(v) : null))
+    .refine((v) => v === null || (hosts.test(webHost(v) ?? '') && new URL(v).pathname.length > 1), `Enter the link to your ${name} page, e.g. ${example}`);
+
+/** Public email and social media links (Admin → Contact & social media). */
+export const siteContactSchema = z.object({
+  contactEmail: z.string().trim().max(200).nullish().transform((v) => v || null).refine((v) => v === null || EMAIL_RE.test(v), 'Enter a valid email address, e.g. hello@example.com'),
+  social: z.object({
+    facebook: socialLink('Facebook', 'facebook.com/yourpage', /(^|\.)(facebook\.com|fb\.com|fb\.me)$/),
+    instagram: socialLink('Instagram', 'instagram.com/yourpage', /(^|\.)instagram\.com$/),
+    youtube: socialLink('YouTube', 'youtube.com/@yourchannel', /(^|\.)(youtube\.com|youtu\.be)$/),
+    telegram: socialLink('Telegram', 't.me/yourchannel', /(^|\.)(t\.me|telegram\.me)$/),
+  }),
 });
 
 // ---------- users (admin) ----------
@@ -469,7 +480,8 @@ export const calculatorCoefficientsSchema = z.object({
       z.object({
         key: z.string().max(60),
         label: z.string().max(300),
-        url: z.url().optional(),
+        // Browsers accept "https://not a link" as a URL, so also require a real host name without spaces.
+        url: z.url({ protocol: /^https?$/ }).max(500).refine((v) => !/\s/.test(v) && !!webHost(v), 'Enter a valid web address').optional(),
         year: z.number().int().min(1990).max(2100).optional(),
       }),
     )

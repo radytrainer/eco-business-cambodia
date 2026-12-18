@@ -5,7 +5,7 @@ import { CONTACT_TOPICS, type ContactTopic } from '@eco/validation';
 import { Link } from '@/i18n/navigation';
 import { serverApi, safe } from '@/lib/api-server';
 import { ContactForm } from '@/components/forms/contact-form';
-import { FacebookIcon, InstagramIcon, YouTubeIcon } from '@/components/ui/brand-icons';
+import { FacebookIcon, InstagramIcon, TelegramIcon, YouTubeIcon } from '@/components/ui/brand-icons';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
@@ -26,6 +26,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
     ['facebook', 'Facebook', FacebookIcon],
     ['instagram', 'Instagram', InstagramIcon],
     ['youtube', 'YouTube', YouTubeIcon],
+    ['telegram', 'Telegram', TelegramIcon],
   ] as const).filter(([k]) => s?.social?.[k]);
 
   // Common requests that have a faster route than a message.

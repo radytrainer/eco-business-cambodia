@@ -47,12 +47,16 @@ Pins outside Cambodia are refused. A business that only exists online (for examp
 ## Calculators
 Only the **Coffee Shop Cup** and **Hotel Water Bottle** calculators are shown, as on the old website; the other five are retired in the code (`RETIRED_CALCULATORS`) and hidden here.
 
-Coefficients start as illustrative placeholders. Replace them with sourced values and add the sources (JSON). Saving creates a new version, and results already shared keep the version they were calculated with.
+Coefficients start as illustrative placeholders. Replace them with sourced values, and under each number fill in where it comes from: the source name, a link and the year. Numbers marked *Needs a source* still show visitors a note that they are illustrative. Saving creates a new version, and results already shared keep the version they were calculated with.
 
 ## Users & roles
 - Roles: User → Business owner (automatic when someone adds a business) → Moderator → Admin → Super admin.
 - Admins cannot grant Admin or Super admin. Suspending a user revokes all their sessions (fully signed out within 15 minutes, when the current access token expires).
 - *Role permissions* (super admin) fine-tunes what each role can do. Changes take effect within 5 minutes.
+
+## Contact & social media
+
+Change the public email address and the Facebook, Instagram, YouTube and Telegram links under **Admin → Contact & social media** (admins and super admins). They appear in the website footer, on the Contact page and in the mobile app. Leave a box empty to hide that item. The website shows a change within about 2 minutes; the app within about an hour, or after it is restarted.
 
 ## Contact messages
 

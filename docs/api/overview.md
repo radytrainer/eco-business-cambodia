@@ -68,6 +68,7 @@ Interactive OpenAPI docs are at **`/api/docs`** when the API is running. They ar
 | Content | CRUD `/admin/articles`, `/admin/events`; GET/PATCH `/admin/contact-messages` | `content.manage` |
 | Calculators | GET `/admin/calculators`; PATCH `:slug`; POST `:slug/coefficients` (new version) | `calculator.manage` |
 | Attribution | CRUD `/admin/partners`; PUT `/admin/settings` | `partner.manage` (locked rows also need `attribution.manage`), `settings.manage` |
+| Contact & social media | PUT `/admin/settings/contact` | `content.manage` |
 | Media | GET/PATCH `/admin/media` | `media.manage` |
 | Export | GET `/admin/export/:entity?format=csv\|xlsx` (`businesses`, `users`, `reports`) | `export.data` |
 

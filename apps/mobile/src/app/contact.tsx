@@ -17,10 +17,11 @@ const TOPIC_ICON: Record<ContactTopic, IconName> = {
   general: 'help-circle-outline', listing: 'storefront-outline', correction: 'pencil-outline', event: 'calendar-star', partnership: 'handshake-outline', press: 'newspaper-variant-outline',
 };
 const MAX = 3000;
-const SOCIAL: { key: 'facebook' | 'instagram' | 'youtube'; label: string; icon: keyof typeof Ionicons.glyphMap; color: string }[] = [
+const SOCIAL: { key: 'facebook' | 'instagram' | 'youtube' | 'telegram'; label: string; icon: keyof typeof Ionicons.glyphMap; color: string }[] = [
   { key: 'facebook', label: 'Facebook', icon: 'logo-facebook', color: '#1877f2' },
   { key: 'instagram', label: 'Instagram', icon: 'logo-instagram', color: '#d62976' },
   { key: 'youtube', label: 'YouTube', icon: 'logo-youtube', color: '#ff0000' },
+  { key: 'telegram', label: 'Telegram', icon: 'paper-plane', color: '#229ed9' },
 ];
 
 /** Contact form: topic, name, email and message. Same rules and endpoint as the website's form. */

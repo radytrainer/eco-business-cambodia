@@ -427,6 +427,42 @@ describe('Eco Business API (e2e)', () => {
     });
   });
 
+  describe('calculator sources', () => {
+    it('saves sources with a link and year, shows them publicly, and refuses unsafe links', async () => {
+      const url = '/api/v1/admin/calculators/coffee-shop-cups/coefficients';
+      const auth = { Authorization: `Bearer ${(await login('admin@demo.eco-business.local')).accessToken}` };
+      const sources = [{ key: 'cupWeightKg', label: 'Cup study', url: 'https://example.org/study', year: 2024 }, { key: 'cupWeightKg', label: 'Own measurement' }];
+      for (const bad of ['javascript:alert(1)', 'https://not a link', 'https://nodot'])
+        await http.post(url).set(auth).send({ coefficients: {}, sources: [{ ...sources[0], url: bad }] }).expect(400);
+      await http.post(url).set(auth).send({ coefficients: {}, sources }).expect(201);
+      const pub = await http.get('/api/v1/calculators/coffee-shop-cups').expect(200);
+      expect(pub.body.data.sources).toEqual(sources);
+    });
+  });
+
+  describe('public email and social links', () => {
+    it('admins can change and clear them; moderators cannot; wrong links are refused', async () => {
+      const url = '/api/v1/admin/settings/contact';
+      const pub = async () => (await http.get('/api/v1/settings/public').expect(200)).body.data as { contactEmail: string | null; social: Record<string, string>; copyrightText: string };
+      const before = await pub();
+      const auth = { Authorization: `Bearer ${(await login('admin@demo.eco-business.local')).accessToken}` };
+      const mod = { Authorization: `Bearer ${(await login('moderator@demo.eco-business.local')).accessToken}` };
+      const social = { facebook: 'facebook.com/newpage', instagram: '', youtube: null, telegram: 'https://t.me/ecokh' };
+      await http.put(url).set(mod).send({ contactEmail: 'new@example.com', social }).expect(403);
+      await http.put(url).set(auth).send({ contactEmail: 'not-an-email', social }).expect(400);
+      for (const bad of ['https://evil.example/facebook.com', 'javascript:alert(1)', 'https://facebook.com/'])
+        await http.put(url).set(auth).send({ contactEmail: null, social: { ...social, facebook: bad } }).expect(400);
+      expect(await pub()).toEqual(before);
+      await http.put(url).set(auth).send({ contactEmail: ' new@example.com ', social }).expect(200);
+      expect(await pub()).toMatchObject({ contactEmail: 'new@example.com', social: { facebook: 'https://facebook.com/newpage', telegram: 'https://t.me/ecokh' }, copyrightText: before.copyrightText });
+      expect((await pub()).social).not.toHaveProperty('instagram');
+      await http.put(url).set(auth).send({ contactEmail: '', social: {} }).expect(200);
+      expect(await pub()).toMatchObject({ contactEmail: null, social: {} });
+      await http.put(url).set(auth).send({ contactEmail: before.contactEmail, social: before.social }).expect(200);
+      expect(await pub()).toEqual(before);
+    });
+  });
+
   describe('admin contact messages', () => {
     it('rejects an unknown contact topic', async () => {
       const r = await http.post('/api/v1/contact').send({ topic: 'spam', name: 'E2E sender', email: 'x@example.com', message: 'Hello from the end-to-end test suite.' });

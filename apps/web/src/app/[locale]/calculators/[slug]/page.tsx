@@ -70,7 +70,7 @@ export default async function CalculatorPage({ params }: { params: Params }) {
               <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-muted">{t('sources')}</h3>
               <ol className="mt-4 space-y-3 text-sm">
                 {calc.sources.map((s, i) => (
-                  <li key={s.key} className="flex gap-3">
+                  <li key={`${s.key}-${i}`} className="flex gap-3">
                     <span className="grid size-5 shrink-0 place-items-center rounded-full bg-white text-[11px] font-semibold text-ink-muted ring-1 ring-line">{i + 1}</span>
                     <span className="leading-5 text-ink">
                       {s.url ? (

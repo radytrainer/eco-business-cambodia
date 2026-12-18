@@ -146,9 +146,9 @@ function NewPartner({ canAttr }: { canAttr: boolean }) {
 function SiteSettings() {
   const qc = useQueryClient();
   const s = useQuery({ queryKey: ['settings', 'public'], queryFn: () => api.settings.public() });
-  const [f, setF] = React.useState<{ siteName: string; copyrightText: string; attributionNote: string; contactEmail: string; facebook: string; instagram: string; youtube: string; telegram: string } | null>(null);
+  const [f, setF] = React.useState<{ siteName: string; copyrightText: string; attributionNote: string } | null>(null);
   React.useEffect(() => {
-    if (s.data && !f) setF({ siteName: s.data.siteName, copyrightText: s.data.copyrightText, attributionNote: s.data.attributionNote ?? '', contactEmail: s.data.contactEmail ?? '', facebook: s.data.social.facebook ?? '', instagram: s.data.social.instagram ?? '', youtube: s.data.social.youtube ?? '', telegram: s.data.social.telegram ?? '' });
+    if (s.data && !f) setF({ siteName: s.data.siteName, copyrightText: s.data.copyrightText, attributionNote: s.data.attributionNote ?? '' });
   }, [s.data, f]);
   const save = useMutation({
     mutationFn: (b: unknown) => api.send('PUT', '/admin/settings', b),
@@ -162,17 +162,10 @@ function SiteSettings() {
     <Card>
       <CardHeader><CardTitle>Site settings</CardTitle></CardHeader>
       <CardBody>
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate({ siteName: f.siteName, copyrightText: f.copyrightText, attributionNote: o(f.attributionNote), contactEmail: o(f.contactEmail), social: { facebook: o(f.facebook), instagram: o(f.instagram), youtube: o(f.youtube), telegram: o(f.telegram) } }); }}>
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate({ siteName: f.siteName, copyrightText: f.copyrightText, attributionNote: o(f.attributionNote) }); }}>
           <Field id="st-name" label="Site name"><Input {...bind('siteName')} /></Field>
           <Field id="st-copy" label="Copyright line" help="Keep the original owner's copyright notice unless there is documented authorisation to change it."><Input {...bind('copyrightText')} /></Field>
           <Field id="st-note" label="Attribution note"><Textarea rows={2} {...bind('attributionNote')} /></Field>
-          <Field id="st-email" label="Public contact email"><Input type="email" {...bind('contactEmail')} /></Field>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field id="st-fb" label="Facebook"><Input type="url" {...bind('facebook')} /></Field>
-            <Field id="st-ig" label="Instagram"><Input type="url" {...bind('instagram')} /></Field>
-            <Field id="st-yt" label="YouTube"><Input type="url" {...bind('youtube')} /></Field>
-            <Field id="st-tg" label="Telegram"><Input type="url" {...bind('telegram')} /></Field>
-          </div>
           <Button type="submit" loading={save.isPending}>Save settings</Button>
         </form>
       </CardBody>

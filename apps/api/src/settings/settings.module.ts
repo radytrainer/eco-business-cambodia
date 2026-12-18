@@ -2,7 +2,7 @@ import { Controller, Delete, ForbiddenException, Get, Module, NotFoundException,
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
 import { PERMISSIONS, type PartnerDto, type PublicSettingsDto } from '@eco/shared-types';
-import { partnerUpsertSchema, patchOf, settingsUpdateSchema, z } from '@eco/validation';
+import { partnerUpsertSchema, patchOf, settingsUpdateSchema, siteContactSchema, z } from '@eco/validation';
 import { CurrentUser, Public, RequirePermissions } from '../common/decorators';
 import { ApiZodBody, ZBody } from '../common/pipes/zod.pipe';
 import type { AuthUser } from '../common/request-context';
@@ -52,12 +52,28 @@ export class SettingsController {
   @RequirePermissions(PERMISSIONS.SETTINGS_MANAGE)
   @Put('admin/settings')
   @ApiZodBody(settingsUpdateSchema)
-  async update(@ZBody(settingsUpdateSchema) b: z.output<typeof settingsUpdateSchema>, @CurrentUser() user: AuthUser) {
+  update(@ZBody(settingsUpdateSchema) b: z.output<typeof settingsUpdateSchema>, @CurrentUser() user: AuthUser) {
+    return this.save(b, user);
+  }
+
+  /** Public email and social links. Separate from the settings above so that admins can change them too. */
+  @ApiBearerAuth()
+  @RequirePermissions(PERMISSIONS.CONTENT_MANAGE)
+  @Put('admin/settings/contact')
+  @ApiZodBody(siteContactSchema)
+  updateContact(@ZBody(siteContactSchema) b: z.output<typeof siteContactSchema>, @CurrentUser() user: AuthUser) {
+    const social = Object.fromEntries(Object.entries(b.social).filter(([, v]) => v));
+    return this.save({ contactEmail: b.contactEmail, social }, user);
+  }
+
+  private async save(b: Record<string, unknown>, user: AuthUser) {
+    // A JSON column needs Prisma's own null to store "empty".
+    const json = (v: unknown) => (v === null ? Prisma.JsonNull : (v as Prisma.InputJsonValue));
     await this.prisma.$transaction(
       Object.entries(b)
         .filter(([, v]) => v !== undefined)
         .map(([key, value]) =>
-          this.prisma.setting.upsert({ where: { key }, create: { key, value: value as Prisma.InputJsonValue, updatedById: user.id }, update: { value: value as Prisma.InputJsonValue, updatedById: user.id } }),
+          this.prisma.setting.upsert({ where: { key }, create: { key, value: json(value), updatedById: user.id }, update: { value: json(value), updatedById: user.id } }),
         ),
     );
     await this.redis.del(CACHE_KEY);
