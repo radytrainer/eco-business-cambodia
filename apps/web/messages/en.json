@@ -761,6 +761,15 @@
     "tipsEco": "Only tick what you really do: customers and moderators may check.|Services and materials help people searching for repairs or recycling.",
     "tipsPhotos": "A cover photo of your shop front gets more visits.|Square logos look best.|Photos have their location data removed."
   },
+  "pwa": {
+    "install": "Install app",
+    "title": "Install Eco Business",
+    "text": "Open it from your home screen, like an app.",
+    "notNow": "Not now",
+    "iosStep1": "Tap Share in your browser",
+    "iosStep2": "Choose “Add to Home Screen”",
+    "offline": "You are offline. Some pages may not be up to date."
+  },
   "footer": {
     "about": "About",
     "explore": "Explore",

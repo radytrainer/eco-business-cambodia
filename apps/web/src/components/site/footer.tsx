@@ -2,6 +2,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import type { PublicSettingsDto } from '@eco/shared-types';
 import { Link } from '@/i18n/navigation';
 import { FacebookIcon, InstagramIcon, TelegramIcon, YouTubeIcon } from '@/components/ui/brand-icons';
+import { InstallLink } from '@/components/pwa/install';
 import { PartnerLogos } from './partner-logos';
 
 /**
@@ -21,6 +22,7 @@ export async function Footer({ settings }: { settings: PublicSettingsDto | null 
           <p className="font-semibold">{t('meta.siteName')}</p>
           <p className="mt-2 text-sm text-ink-muted">{t('meta.tagline')}</p>
           {s?.contactEmail && <a className={`${link} mt-3 block`} href={`mailto:${s.contactEmail}`}>{s.contactEmail}</a>}
+          <InstallLink className="inline-flex min-h-10 items-center gap-2 rounded-md border border-line bg-white px-4 text-sm font-medium text-ink hover:bg-sand-100" />
         </div>
         <div>
           <p className="mb-3 text-sm font-semibold">{t('footer.explore')}</p>

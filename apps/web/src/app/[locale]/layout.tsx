@@ -7,6 +7,8 @@ import { routing } from '@/i18n/routing';
 import { Providers } from '@/components/providers';
 import { Header } from '@/components/site/header';
 import { Footer } from '@/components/site/footer';
+import { InstallCard } from '@/components/pwa/install';
+import { ServiceWorker } from '@/components/pwa/service-worker';
 import { GoogleAnalytics } from '@/components/analytics/google-analytics';
 import { serverApi, safe } from '@/lib/api-server';
 import { SITE_URL } from '@/lib/utils';
@@ -34,7 +36,8 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
     alternates: { canonical: `/${locale}`, languages: { en: '/en', km: '/km', 'x-default': '/en' } },
     openGraph: { type: 'website', siteName: t('siteName'), locale: locale === 'km' ? 'km_KH' : 'en_US'},
     twitter: { card: 'summary_large_image' },
-    icons: { icon: '/favicon.svg' },
+    icons: { icon: '/favicon.svg', apple: '/icons/apple-touch-icon.png' },
+    appleWebApp: { capable: true, title: 'Eco Business', statusBarStyle: 'default' },
   };
 }
 
@@ -52,9 +55,11 @@ export default async function LocaleLayout({ children, params }: { children: Rea
         <NextIntlClientProvider>
           <Providers>
             {showDemo && <div className="bg-amber-50 px-4 py-1.5 text-center text-xs text-amber-900">{t('demoNotice')}</div>}
+            <ServiceWorker />
             <Header />
             <main id="main" className="flex-1">{children}</main>
             <Footer settings={settings} />
+            <InstallCard />
           </Providers>
           <GoogleAnalytics />
         </NextIntlClientProvider>

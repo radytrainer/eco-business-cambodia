@@ -21,6 +21,9 @@ On any listing, choose **Report incorrect information** (no account needed). Mod
 ## Language
 Use the **EN / ខ្មែរ** switch in the header. Your choice is remembered, and you can also set it in *My account*.
 
+## Install it like an app
+Choose **Install app** at the bottom of the page. On an iPhone, tap **Share** in the browser, then **Add to Home Screen**. Pages you opened before can be read without internet.
+
 ## Your data
 *My account → Delete my account* removes your personal data. Businesses you own stay listed, but are no longer linked to you.
 
